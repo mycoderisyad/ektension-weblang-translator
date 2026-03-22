@@ -14,11 +14,10 @@ permalink: /changelog/
 
 This page lists user-facing updates for WebLang Translator. Versions refer to the extension package version.
 
-## 1.2.7
+## 2.0.0
 
-- Added optional Auto Translate from History (exact URL match)
-- Added home feature toggles to show or hide AI, History, and Export sections
-- Improved settings UX and added a direct link to generate a Gemini API key
-- Added a Visit action in Translation History
-- Reduced background polling and improved translation batching behavior
+- Massive UI/UX overhaul with centralized design tokens and a new "Flat Pastel" theme
+- Improved visual styling and formatting for PDF exports
+- Performance optimizations targeting batch translation efficiency and reduced browser latency
+- Refactored language handling architecture into a single source of truth
 

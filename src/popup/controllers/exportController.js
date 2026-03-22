@@ -1,6 +1,16 @@
 import { StorageUtils } from '../../common/storage.js';
 import { isFeatureEnabled } from '../../common/featureFlags.js';
 
+/** Try to get the current tab's metadata for export. */
+async function getActiveTabMetadata() {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    return { url: tab?.url || '', title: tab?.title || '' };
+  } catch {
+    return { url: '', title: '' };
+  }
+}
+
 export function createExportController({ sendToContent, sendToBackground, ensureContentScript, setStatus }) {
   async function exportTranslation(fileType) {
     const prefs = await StorageUtils.get(['homeFeatureFlags']);
@@ -26,6 +36,7 @@ export function createExportController({ sendToContent, sendToBackground, ensure
       return;
     }
 
+    const { url: pageUrl, title: pageTitle } = await getActiveTabMetadata();
     const mode = document.getElementById('exportMode')?.value || 'bilingual';
     const response = await sendToBackground({
       type: 'EXPORT_TRANSLATION',
@@ -34,7 +45,9 @@ export function createExportController({ sendToContent, sendToBackground, ensure
       translatedTexts: data.data.translatedTexts,
       mode,
       sourceLang: data.data.sourceLang,
-      targetLang: data.data.targetLang
+      targetLang: data.data.targetLang,
+      url: pageUrl,
+      title: pageTitle
     });
 
     if (response?.success) {
@@ -63,16 +76,20 @@ export function createExportController({ sendToContent, sendToBackground, ensure
 
     setStatus(fileType === 'pdf' ? 'Exporting AI PDF...' : 'Exporting AI TXT...');
 
+    const { url: pageUrl, title: pageTitle } = await getActiveTabMetadata();
     const response = fileType === 'pdf'
       ? await sendToBackground({
           type: 'EXPORT_AI_PDF',
           content: data.aiLastResult,
-          title: data.aiLastType || 'AI Result'
+          title: pageTitle || data.aiLastType || 'AI Result',
+          url: pageUrl
         })
       : await sendToBackground({
           type: 'EXPORT_CONTENT',
           fileType: 'txt',
-          content: data.aiLastResult
+          content: data.aiLastResult,
+          title: pageTitle || data.aiLastType || 'AI Result',
+          url: pageUrl
         });
 
     if (response?.success) {

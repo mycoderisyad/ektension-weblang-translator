@@ -1,56 +1,120 @@
 @import url('./settingsView.css');
 
+/* ─── App Shell ─────────────────────────────────────── */
 .app-container {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
   height: 100vh;
-  background: var(--bg-darker);
+  background: var(--surface-raised);
 }
+
+/* ─── Header ────────────────────────────────────────── */
 .app-header {
-  background: var(--bg-dark);
-  color: var(--text-main);
-  padding: 14px 16px; /* Adjusted padding to match card alignment */
+  background: var(--surface-base);
+  color: var(--text-primary);
+  padding: 14px var(--sp-4);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
-.app-title { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; letter-spacing: .3px; }
+
+.app-title {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
 .app-icon { opacity: 1; vertical-align: middle; }
 
 .header-actions { display: flex; align-items: center; gap: 10px; }
-.icon-toggle-btn { background: none; border: none; color: var(--text-secondary); cursor: pointer; padding: 4px; border-radius: 4px; display: flex; align-items: center; justify-content: center; transition: all 0.2s; }
-.icon-toggle-btn:hover { color: var(--text-main); background: rgba(128,128,128,0.15); }
-.mode-status { display: flex; align-items: center; gap: 7px; font-size: 11.5px; background: var(--highlight); color: var(--text-secondary); padding: 5px 10px; border-radius: 4px; }
-.status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); display: inline-block; }
-.app-content { 
-  flex: 1; 
-  overflow-y: auto; 
-  overflow-x: hidden; 
-  padding: 12px;
+
+.icon-toggle-btn {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: var(--radius-xs);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.icon-toggle-btn:hover {
+  color: var(--text-primary);
+  background: rgba(128, 128, 128, 0.15);
+}
+
+/* ─── Mode Status Badge ─────────────────────────────── */
+.mode-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  padding: 5px 10px;
+  border-radius: var(--radius-xs);
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  display: inline-block;
+}
+
+/* ─── Scrollable Content Area ───────────────────────── */
+.app-content {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--sp-3);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--sp-3);
 }
-.section { 
-  background: var(--bg-dark); 
-  border: 1px solid var(--border); 
-  border-radius: 12px;
-  padding: 16px; 
-}
-.section-header { display: flex; align-items: center; gap: 8px; margin-bottom: 13px; font-weight: 600; font-size: 13.3px; color: var(--text-main); letter-spacing: .3px; }
-.section-icon { color: var(--text-secondary); stroke-width: 1.5; min-width: 15px; }
 
-/* AI buttons row */
+/* ─── Section Card ──────────────────────────────────── */
+.section {
+  background: var(--surface-base);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: var(--sp-4);
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: 13px;
+  font-weight: 600;
+  font-size: 13.3px;
+  color: var(--text-primary);
+  letter-spacing: 0.3px;
+}
+
+.section-icon {
+  color: var(--text-secondary);
+  stroke-width: 1.5;
+  min-width: 15px;
+}
+
+/* ─── AI Buttons Row ────────────────────────────────── */
 .ai-buttons {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  gap: var(--sp-2);
 }
+
 @media (max-width: 380px) {
   .ai-buttons { grid-template-columns: repeat(2, 1fr); }
 }
-
-

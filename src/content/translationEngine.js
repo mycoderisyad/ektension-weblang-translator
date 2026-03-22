@@ -9,17 +9,43 @@ export const TranslationEngine = (() => {
   // Translation state
   let isTranslatingFlag = false;
   let shouldStop = false;
+  // Guard flag: pause MutationObserver callbacks while we are writing to the DOM
+  let _applyingTranslation = false;
   let translationData = {
     originalTexts: [],
     translatedTexts: [],
     sourceLang: 'auto',
     targetLang: 'id',
-    mode: 'paragraph'
+    mode: 'paragraph',
+    progress: {
+      current: 0,
+      total: 0,
+      message: ''
+    }
   };
   
   // Cache constants
   const CACHE_PREFIX = 'wl_';
   const BATCH_CHAR_LIMIT = 4500; // Stay under 5000 for safety
+
+  function updateProgress(current, total, message = 'Translating') {
+    translationData.progress = {
+      current: Number(current) || 0,
+      total: Number(total) || 0,
+      message: message || 'Translating'
+    };
+    if (total > 0 && current < total) {
+      UI.showProgress(current, total, message);
+      return;
+    }
+    UI.showProgress(total || 0, total || 0, message);
+  }
+
+  function resetTranslationState() {
+    isTranslatingFlag = false;
+    shouldStop = false;
+    updateProgress(0, 0, '');
+  }
   
   // --- Cache Functions (sessionStorage, like XTranslate's MD5 approach) ---
   
@@ -63,6 +89,23 @@ export const TranslationEngine = (() => {
         }
       });
     });
+  }
+
+  function applySharedTranslation(entries, translation, applyFn) {
+    if (!translation || !entries?.length) {
+      return 0;
+    }
+
+    let applied = 0;
+    for (const entry of entries) {
+      if (entry.translation) {
+        continue;
+      }
+      entry.translation = translation;
+      applyFn(entry, translation);
+      applied++;
+    }
+    return applied;
   }
   
   // --- Smart Text Splitting (using Intl.Segmenter where available) ---
@@ -273,23 +316,41 @@ export const TranslationEngine = (() => {
       translatedTexts: [],
       sourceLang,
       targetLang,
-      mode: 'fullpage'
+      mode: 'fullpage',
+      progress: {
+        current: 0,
+        total: allNodes.length,
+        message: 'Preparing page translation...'
+      }
     };
+    updateProgress(0, allNodes.length, 'Preparing page translation...');
     
     // Start viewport observer for progressive translation
     TextSelector.startViewportObserver(allNodes);
     
-    // Start mutation observer for dynamic content
-    TextSelector.startMutationObserver();
-    TextSelector.setOnNewNodes(async (newNodes) => {
-      if (!isTranslatingFlag || shouldStop) return;
-      if (newNodes.length > 0) {
-        await translateNodeBatch(newNodes, sourceLang, targetLang);
-      }
-    });
-    
-    // Translate all nodes in batches
+    // Translate ALL existing nodes first, BEFORE starting MutationObserver.
+    // This prevents an infinite loop where our own DOM writes re-trigger the
+    // observer, which collects the replacement text node (childList mutation),
+    // which gets re-translated, ad infinitum.
     await translateNodeBatch(allNodes, sourceLang, targetLang, onProgress);
+    
+    // Only NOW start monitoring for genuinely new dynamic content.
+    // We also debounce and guard against self-triggered mutations.
+    let mutationQueue = [];
+    let mutationTimer = null;
+    TextSelector.startMutationObserver();
+    TextSelector.setOnNewNodes((newNodes) => {
+      // Skip if we ourselves are currently writing to the DOM
+      if (_applyingTranslation || !isTranslatingFlag || shouldStop) return;
+      mutationQueue.push(...newNodes);
+      if (mutationTimer) clearTimeout(mutationTimer);
+      mutationTimer = setTimeout(async () => {
+        const batch = mutationQueue.splice(0);
+        if (batch.length > 0 && isTranslatingFlag && !shouldStop) {
+          await translateNodeBatch(batch, sourceLang, targetLang);
+        }
+      }, 300);
+    });
     
     // Enable mouseover tooltip
     const tooltipEnabled = await getTooltipSetting();
@@ -297,7 +358,7 @@ export const TranslationEngine = (() => {
       Tooltip.enable();
     }
     
-    isTranslatingFlag = false;
+    resetTranslationState();
     
     return {
       success: true,
@@ -308,6 +369,7 @@ export const TranslationEngine = (() => {
   // Core batch translation logic for nodes
   async function translateNodeBatch(nodes, sourceLang, targetLang, onProgress) {
     // Separate cached vs uncached
+    const pendingEntriesByText = new Map();
     const textsToTranslate = [];
     const nodeTextMap = []; // { node, text, cached }
     
@@ -323,8 +385,13 @@ export const TranslationEngine = (() => {
       if (cached) {
         nodeTextMap.push({ node, text, translation: cached, cached: true });
       } else {
-        nodeTextMap.push({ node, text, translation: null, cached: false });
-        textsToTranslate.push(text);
+        const entry = { node, text, translation: null, cached: false };
+        nodeTextMap.push(entry);
+        if (!pendingEntriesByText.has(text)) {
+          pendingEntriesByText.set(text, []);
+          textsToTranslate.push(text);
+        }
+        pendingEntriesByText.get(text).push(entry);
       }
     }
     
@@ -342,6 +409,7 @@ export const TranslationEngine = (() => {
     if (onProgress && translated > 0) {
       onProgress(translated, total, `Applied ${translated} cached translations`);
     }
+    updateProgress(translated, total, translated > 0 ? `Applied ${translated} cached translations` : 'Preparing translation...');
     
     // Batch translate uncached texts
     if (textsToTranslate.length > 0) {
@@ -351,10 +419,14 @@ export const TranslationEngine = (() => {
       for (const batch of batches) {
         if (shouldStop) break;
         
+        // Yield to main thread between batches to keep UI responsive
+        await new Promise(r => setTimeout(r, 0));
+        
         batchIdx++;
         if (onProgress) {
           onProgress(translated, total, `Translating batch ${batchIdx}/${batches.length}`);
         }
+        updateProgress(translated, total, `Translating batch ${batchIdx}/${batches.length}...`);
         
         const translations = await translateBatch(batch, sourceLang, targetLang);
         
@@ -378,24 +450,24 @@ export const TranslationEngine = (() => {
         for (let i = 0; i < batch.length; i++) {
           const translation = results[i];
           if (!translation || !translation.trim()) continue;
-          
-          // Find matching node
-          const entry = nodeTextMap.find(item => !item.cached && item.text === batch[i] && !item.translation);
-          if (entry) {
-            entry.translation = translation;
-            applyTranslation(entry.node, translation, entry.text);
-            translated++;
-          }
+
+          translated += applySharedTranslation(
+            pendingEntriesByText.get(batch[i]) || [],
+            translation,
+            (entry, nextTranslation) => applyTranslation(entry.node, nextTranslation, entry.text)
+          );
         }
         
         if (onProgress) {
           onProgress(translated, total, `Translated ${translated}/${total}`);
         }
+        updateProgress(translated, total, `Translated ${translated}/${total}`);
       }
     }
   }
   
   // Apply translation to a DOM node
+  // Sets _applyingTranslation guard so MutationObserver ignores our writes.
   function applyTranslation(node, translation, originalText) {
     if (!node || !translation) return;
     
@@ -406,6 +478,8 @@ export const TranslationEngine = (() => {
       const leadingSpaces = raw.slice(0, raw.indexOf(trimmed));
       const trailingSpaces = raw.slice(leadingSpaces.length + trimmed.length);
       
+      // Guard: tell MutationObserver to ignore our DOM writes
+      _applyingTranslation = true;
       node.textContent = `${leadingSpaces}${translation}${trailingSpaces}`;
       
       // Set tooltip attributes on parent
@@ -418,6 +492,7 @@ export const TranslationEngine = (() => {
         translationData.originalTexts.push(originalText);
         translationData.translatedTexts.push(translation);
       }
+      _applyingTranslation = false;
     }
   }
   
@@ -437,16 +512,22 @@ export const TranslationEngine = (() => {
       translatedTexts: [],
       sourceLang,
       targetLang,
-      mode: 'paragraph'
+      mode: 'paragraph',
+      progress: {
+        current: 0,
+        total: paragraphs.length,
+        message: 'Preparing paragraph translation...'
+      }
     };
+    updateProgress(0, paragraphs.length, 'Preparing paragraph translation...');
     
     let translated = 0;
     const total = paragraphs.length;
     
     // Collect all paragraph texts and check cache
     const paraTexts = paragraphs.map(p => p.textContent?.trim() || '');
-    const uncachedIndices = [];
     const uncachedTexts = [];
+    const uncachedGroups = new Map();
     const cachedResults = new Array(paraTexts.length).fill(null);
     
     for (let i = 0; i < paraTexts.length; i++) {
@@ -457,8 +538,11 @@ export const TranslationEngine = (() => {
       if (cached) {
         cachedResults[i] = cached;
       } else {
-        uncachedIndices.push(i);
-        uncachedTexts.push(text);
+        if (!uncachedGroups.has(text)) {
+          uncachedGroups.set(text, []);
+          uncachedTexts.push(text);
+        }
+        uncachedGroups.get(text).push(i);
       }
     }
     
@@ -477,6 +561,7 @@ export const TranslationEngine = (() => {
     if (onProgress && translated > 0) {
       onProgress(translated, total, `Applied ${translated} cached translations`);
     }
+    updateProgress(translated, total, translated > 0 ? `Applied ${translated} cached translations` : 'Preparing translation...');
     
     // Translate uncached paragraphs in batches
     if (uncachedTexts.length > 0) {
@@ -486,9 +571,13 @@ export const TranslationEngine = (() => {
       for (const batch of batches) {
         if (shouldStop) break;
         
+        // Yield to main thread between batches to keep UI responsive
+        await new Promise(r => setTimeout(r, 0));
+        
         if (onProgress) {
           onProgress(translated, total, `Translating paragraphs...`);
         }
+        updateProgress(translated, total, `Translating batch ${Math.ceil((textIdx + 1) / Math.max(1, batch.length))}/${batches.length}...`);
         
         const translations = await translateBatch(batch, sourceLang, targetLang);
         
@@ -508,15 +597,17 @@ export const TranslationEngine = (() => {
         setCacheBatch(batch, results, sourceLang, targetLang);
         
         for (let i = 0; i < batch.length; i++) {
-          const globalIdx = uncachedIndices[textIdx + i];
           const translation = results[i];
-          
+
           if (translation && translation !== batch[i]) {
-            await UI.injectTranslation(paragraphs[globalIdx], translation, 'after');
-            TextSelector.markAsProcessed(paragraphs[globalIdx], batch[i]);
-            translationData.originalTexts.push(batch[i]);
-            translationData.translatedTexts.push(translation);
-            translated++;
+            const indices = uncachedGroups.get(batch[i]) || [];
+            for (const globalIdx of indices) {
+              await UI.injectTranslation(paragraphs[globalIdx], translation, 'after');
+              TextSelector.markAsProcessed(paragraphs[globalIdx], batch[i]);
+              translationData.originalTexts.push(batch[i]);
+              translationData.translatedTexts.push(translation);
+              translated++;
+            }
           }
         }
         
@@ -525,10 +616,11 @@ export const TranslationEngine = (() => {
         if (onProgress) {
           onProgress(translated, total, `Translated ${translated}/${total} paragraphs`);
         }
+        updateProgress(translated, total, `Translated ${translated}/${total} paragraphs`);
       }
     }
     
-    isTranslatingFlag = false;
+    resetTranslationState();
     
     return {
       success: true,
@@ -577,8 +669,14 @@ export const TranslationEngine = (() => {
       translatedTexts: [],
       sourceLang: 'auto',
       targetLang: 'id',
-      mode: 'paragraph'
+      mode: 'paragraph',
+      progress: {
+        current: 0,
+        total: 0,
+        message: ''
+      }
     };
+    resetTranslationState();
     return true;
   }
   
@@ -633,9 +731,17 @@ export const TranslationEngine = (() => {
     translateParagraphMode,
     translateFullPageMode,
     restoreOriginalText,
+    resetState: resetTranslationState,
     
     isTranslating: () => isTranslatingFlag,
-    stopTranslation: () => { shouldStop = true; },
+    stopTranslation: () => {
+      shouldStop = true;
+      updateProgress(
+        translationData.progress.current,
+        translationData.progress.total,
+        'Stopping translation...'
+      );
+    },
     getTranslationData: () => translationData,
     
     detectLanguage,

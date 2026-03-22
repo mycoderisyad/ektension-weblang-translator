@@ -4,6 +4,7 @@ import { createAiController } from './controllers/aiController.js';
 import { initializeOptionsPage } from '../options/app.js';
 import { createExportController } from './controllers/exportController.js';
 import { createSettingsController } from './controllers/settingsController.js';
+import { createHistoryController } from './controllers/historyController.js';
 import { populateLanguageSelect } from '../common/languages.js';
 import { initThemeController } from '../common/themeController.js';
 
@@ -34,7 +35,7 @@ async function ensureContentScript() {
     return false;
   }
 
-  await new Promise((resolve) => setTimeout(resolve, 700));
+  await new Promise((resolve) => setTimeout(resolve, 350));
   const secondPing = await sendToContent({ type: 'PING' }, 2000);
   return !!secondPing?.success;
 }
@@ -50,23 +51,21 @@ async function initPopup() {
     sendToContent,
     sendToBackground,
     ensureContentScript,
-    setStatus
+    setStatus,
+    initializeOptionsPage
   };
 
   const translate = createTranslateController(services);
   const ai = createAiController(services);
   const exportController = createExportController(services);
   const settings = createSettingsController(services);
-
-  // Initialize the embedded options page functionality
-  await initializeOptionsPage();
+  const history = createHistoryController(services);
 
   await settings.bind();
   translate.bind();
   ai.bind();
   exportController.bind();
-
-  setInterval(() => settings.refreshApiMonitor(), 5000);
+  history.bind();
 }
 
 window.addEventListener('DOMContentLoaded', initPopup);

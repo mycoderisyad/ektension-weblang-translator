@@ -1,4 +1,6 @@
 import { StorageUtils } from '../../common/storage.js';
+import { normalizeHomeFeatureFlags } from '../../common/featureFlags.js';
+import { RuntimeEvents } from '../../common/runtimeEvents.js';
 
 function updateModeIndicator(prefs) {
   const modeText = document.getElementById('modeText');
@@ -27,7 +29,18 @@ function updateModeIndicator(prefs) {
   modeText.textContent = 'Free Fallback';
 }
 
-export function createSettingsController({ sendToContent, sendToBackground, ensureContentScript, setStatus }) {
+export function createSettingsController({ sendToContent, sendToBackground, ensureContentScript, setStatus, initializeOptionsPage }) {
+  let optionsInitialized = false;
+
+  function applyFeatureVisibility(flags) {
+    const featureFlags = normalizeHomeFeatureFlags(flags);
+    document.querySelectorAll('[data-feature-section]').forEach((section) => {
+      const key = section.getAttribute('data-feature-section');
+      if (!key) return;
+      section.hidden = !featureFlags[key];
+    });
+  }
+
   async function loadPrefsIntoUI() {
     const prefs = await StorageUtils.get([
       'sourceLang',
@@ -38,19 +51,23 @@ export function createSettingsController({ sendToContent, sendToBackground, ensu
       'translationColor',
       'provider',
       'useFreeMode',
+      'autoTranslateFromHistory',
       'googleKey',
-      'azureKey'
+      'azureKey',
+      'homeFeatureFlags'
     ]);
 
     const source = document.getElementById('sourceLang');
     const target = document.getElementById('targetLang');
     const mode = document.getElementById('mode');
     const qtSwitch = document.getElementById('qtSwitch');
+    const autoHistorySwitch = document.getElementById('autoHistorySwitch');
 
     if (source) source.value = prefs.sourceLang || 'auto';
     if (target) target.value = prefs.targetLang || 'id';
     if (mode) mode.value = prefs.translationMode || 'paragraph';
     if (qtSwitch) qtSwitch.checked = prefs.quickTranslateEnabled !== false;
+    if (autoHistorySwitch) autoHistorySwitch.checked = prefs.autoTranslateFromHistory !== false;
 
     const tooltipSwitch = document.getElementById('tooltipSwitch');
     if (tooltipSwitch) tooltipSwitch.checked = prefs.showOriginalOnHover !== false;
@@ -60,6 +77,7 @@ export function createSettingsController({ sendToContent, sendToBackground, ensu
     if (colorRadio) colorRadio.checked = true;
 
     updateModeIndicator(prefs);
+    applyFeatureVisibility(prefs.homeFeatureFlags);
   }
 
   async function saveCurrentPrefs() {
@@ -110,7 +128,11 @@ export function createSettingsController({ sendToContent, sendToBackground, ensu
     const backToMainBtn = document.getElementById('backToMain');
 
     if (openOptionsBtn && mainView && settingsView) {
-      openOptionsBtn.addEventListener('click', () => {
+      openOptionsBtn.addEventListener('click', async () => {
+        if (!optionsInitialized) {
+          await initializeOptionsPage();
+          optionsInitialized = true;
+        }
         mainView.style.display = 'none';
         settingsView.style.display = '';
       });
@@ -130,7 +152,10 @@ export function createSettingsController({ sendToContent, sendToBackground, ensu
       if (target.getAttribute('name') === 'translationColor') {
         const color = target.value;
         await StorageUtils.set({ translationColor: color });
-        await sendToContent({ action: 'updateTranslationColor', color });
+        const ready = await ensureContentScript();
+        if (ready) {
+          await sendToContent({ action: 'updateTranslationColor', color });
+        }
       }
     });
 
@@ -139,7 +164,10 @@ export function createSettingsController({ sendToContent, sendToBackground, ensu
       qtSwitch.addEventListener('change', async () => {
         const enabled = qtSwitch.checked;
         await StorageUtils.set({ quickTranslateEnabled: enabled });
-        await sendToContent({ type: 'SET_QUICK_TRANSLATE', enabled });
+        const ready = await ensureContentScript();
+        if (ready) {
+          await sendToContent({ type: 'SET_QUICK_TRANSLATE', enabled });
+        }
       });
     }
 
@@ -148,7 +176,16 @@ export function createSettingsController({ sendToContent, sendToBackground, ensu
       tooltipSwitch.addEventListener('change', async () => {
         const enabled = tooltipSwitch.checked;
         await StorageUtils.set({ showOriginalOnHover: enabled });
-        await sendToContent({ type: 'SET_TOOLTIP_MODE', enabled });
+        const ready = await ensureContentScript();
+        if (ready) {
+          await sendToContent({ type: 'SET_TOOLTIP_MODE', enabled });
+        }
+      });
+    }
+
+    if (autoHistorySwitch) {
+      autoHistorySwitch.addEventListener('change', async () => {
+        await StorageUtils.set({ autoTranslateFromHistory: autoHistorySwitch.checked });
       });
     }
 
@@ -156,7 +193,19 @@ export function createSettingsController({ sendToContent, sendToBackground, ensu
     document.getElementById('targetLang')?.addEventListener('change', saveCurrentPrefs);
     document.getElementById('mode')?.addEventListener('change', saveCurrentPrefs);
     document.getElementById('viewApiLogs')?.addEventListener('click', showApiLogs);
+
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName === 'sync' && changes.homeFeatureFlags) {
+        applyFeatureVisibility(changes.homeFeatureFlags.newValue);
+      }
+    });
+
+    chrome.runtime.onMessage.addListener((message) => {
+      if (message?.type === RuntimeEvents.API_LOG_UPDATED) {
+        refreshApiMonitor();
+      }
+    });
   }
 
-  return { bind, refreshApiMonitor };
+  return { bind, refreshApiMonitor, applyFeatureVisibility };
 }

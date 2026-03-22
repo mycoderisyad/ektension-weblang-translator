@@ -14,8 +14,24 @@
     "activeTab",
     "scripting",
     "downloads",
-    "sidePanel"
+    "sidePanel",
+    "contextMenus",
+    "alarms"
   ],
+  "commands": {
+    "translate-page": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+T"
+      },
+      "description": "Translate current page"
+    },
+    "toggle-quick-translate": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+Q"
+      },
+      "description": "Toggle quick translate"
+    }
+  },
   "background": {
     "service_worker": "background.js"
   },

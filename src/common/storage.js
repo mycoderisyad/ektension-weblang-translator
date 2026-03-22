@@ -45,7 +45,17 @@ export const StorageUtils = (() => {
     });
   }
 
-  return { get, set, getLocal, setLocal };
+  async function removeLocal(keys) {
+    return new Promise((resolve) => {
+      try {
+        chrome.storage.local.remove(keys, () => resolve(!chrome.runtime.lastError));
+      } catch {
+        resolve(false);
+      }
+    });
+  }
+
+  return { get, set, getLocal, setLocal, removeLocal };
 })();
 
 

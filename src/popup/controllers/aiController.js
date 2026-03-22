@@ -1,7 +1,22 @@
 import { StorageUtils } from '../../common/storage.js';
+import { isFeatureEnabled } from '../../common/featureFlags.js';
 
-export function createAiController({ sendToContent, sendToBackground, setStatus }) {
+export function createAiController({ sendToContent, sendToBackground, ensureContentScript, setStatus }) {
   async function handleAIRequest(aiType, statusMessage) {
+    const prefs = await StorageUtils.get(['homeFeatureFlags']);
+    if (!isFeatureEnabled(prefs.homeFeatureFlags, 'aiAnalysis')) {
+      setStatus('AI Analysis is disabled in settings');
+      setTimeout(() => setStatus(''), 2000);
+      return;
+    }
+
+    const ready = await ensureContentScript();
+    if (!ready) {
+      setStatus('This page is not ready for AI analysis');
+      setTimeout(() => setStatus(''), 2500);
+      return;
+    }
+
     setStatus(statusMessage);
 
     const contentData = await sendToContent({ type: 'GET_TRANSLATION_DATA' });

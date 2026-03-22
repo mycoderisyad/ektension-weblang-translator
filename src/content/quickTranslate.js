@@ -12,6 +12,16 @@ function isExtensionContextValid() {
 
 // Global flag to track if quick translate is currently enabled
 let isQuickTranslateEnabled = false;
+const QUICK_TRANSLATE_RETRY_DELAYS = [350, 900];
+
+function getLoadingMarkup(color) {
+  return `
+    <div class="weblang-quick-loading" style="display:flex;align-items:center;gap:10px;color:${color}">
+      <span class="weblang-quick-spinner"></span>
+      <span>Translating...</span>
+    </div>
+  `;
+}
 
 export function initQuickTranslate() {
   // Prevent double binding of listeners
@@ -135,6 +145,19 @@ export function initQuickTranslate() {
         @keyframes fadeInUp {
           from { opacity: 0; transform: translateY(10px) scale(0.95); }
           to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .weblang-quick-spinner {
+          width: 16px;
+          height: 16px;
+          border: 2px solid rgba(44,62,80,0.2);
+          border-top-color: currentColor;
+          border-radius: 50%;
+          animation: spin 0.8s linear infinite;
+          flex: 0 0 auto;
+        }
+        @keyframes spin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
         }
         .weblang-quick-popup button:hover {
           transform: translateY(-1px);
@@ -285,7 +308,7 @@ export function initQuickTranslate() {
 
       // Show popup with "Translating..." immediately
       const theme = prefs?.translationColor || 'default';
-      popupEl = createPopup(e.pageX, e.pageY, 'Translating...', theme);
+      popupEl = createPopup(e.pageX, e.pageY, getLoadingMarkup(UI.getColorScheme(theme).color), theme);
       document.body.appendChild(popupEl);
 
       // Make popup draggable
@@ -314,43 +337,7 @@ export function initQuickTranslate() {
       // Get content node for updating
       const contentNode = popupEl.querySelector('.weblang-quick-content');
 
-      // Request translation with retries like the working version
-      let translation = await requestTranslation(selected, sourceLang, targetLang);
-
-      // Check if still enabled after first request
-      if (!isQuickTranslateEnabled) {
-        removeUI();
-        return;
-      }
-
-      if (!translation || translation === selected) {
-        // Retry after short delay
-        await new Promise(r => setTimeout(r, 500));
-        
-        if (!isQuickTranslateEnabled) {
-          removeUI();
-          return;
-        }
-        
-        translation = await requestTranslation(selected, sourceLang, targetLang);
-      }
-
-      if (!isQuickTranslateEnabled) {
-        removeUI();
-        return;
-      }
-
-      if (!translation || translation === selected) {
-        // Second retry after longer delay
-        await new Promise(r => setTimeout(r, 800));
-        
-        if (!isQuickTranslateEnabled) {
-          removeUI();
-          return;
-        }
-        
-        translation = await requestTranslation(selected, sourceLang, targetLang);
-      }
+      const translation = await requestTranslation(selected, sourceLang, targetLang);
 
       if (!isQuickTranslateEnabled) {
         removeUI();
@@ -360,7 +347,7 @@ export function initQuickTranslate() {
       if (translation && translation !== selected) {
         contentNode.textContent = translation;
       } else {
-        contentNode.textContent = 'Translation failed after 3 attempts';
+        contentNode.textContent = 'Translation failed. Please try again.';
       }
 
       // Add click handlers for popup actions
@@ -426,7 +413,7 @@ export function initQuickTranslate() {
     }
   }
 
-  async function requestTranslation(text, from, to) {
+  async function requestTranslation(text, from, to, attempt = 0) {
     return new Promise((resolve) => {
       try {
         // Check extension context before making request
@@ -438,13 +425,24 @@ export function initQuickTranslate() {
         chrome.runtime.sendMessage({ type: 'TRANSLATE_TEXT', text, from, to }, (resp) => {
           if (chrome.runtime.lastError) {
             resolve(null);
-          } else {
-            resolve(resp?.translation || null);
+            return;
           }
+          resolve(resp?.translation || null);
         });
       } catch (e) {
         resolve(null);
       }
+    }).then(async (translation) => {
+      if (translation && translation !== text) {
+        return translation;
+      }
+
+      if (attempt >= 1) {
+        return null;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, QUICK_TRANSLATE_RETRY_DELAYS[attempt] || 600));
+      return requestTranslation(text, from, to, attempt + 1);
     });
   }
 

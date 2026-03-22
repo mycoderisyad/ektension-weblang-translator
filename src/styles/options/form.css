@@ -9,6 +9,40 @@
   border-radius: 14px;
   background: rgba(255,255,255,.02);
 }
+.callout-row {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  padding:14px 16px;
+  margin-bottom:16px;
+  border:1px solid rgba(59,130,246,.18);
+  border-radius:14px;
+  background: rgba(59,130,246,.08);
+}
+.callout-row p {
+  margin:4px 0 0;
+  color: var(--text-secondary);
+  font-size:12px;
+  line-height:1.5;
+}
+.inline-link-btn {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  white-space:nowrap;
+  text-decoration:none;
+  padding:10px 14px;
+  border-radius:999px;
+  border:1px solid rgba(59,130,246,.24);
+  color: var(--info);
+  background: rgba(59,130,246,.12);
+  font-size:12px;
+  font-weight:700;
+}
+.inline-link-btn:hover {
+  background: rgba(59,130,246,.2);
+}
 form label { display:block; margin-bottom:14px; font-weight:600; color: var(--text-main); }
 input[type="text"], input[type="password"], select {
   width:100%;

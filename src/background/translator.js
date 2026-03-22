@@ -1,6 +1,17 @@
 import { TranslateProvider } from './providers.js';
 
 export const UniversalTranslator = (() => {
+  const PROVIDER_TIMEOUT_MS = 10000;
+
+  function withTimeout(promise, providerName) {
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        setTimeout(() => reject(new Error(`${providerName} request timed out after ${PROVIDER_TIMEOUT_MS}ms`)), PROVIDER_TIMEOUT_MS);
+      })
+    ]);
+  }
+
   async function translate({ text, from = 'auto', to = 'id', provider, apiKeys, useFreeMode }) {
     if (!text || text.length < 2 || /^\s*$/.test(text) || /^\d+$/.test(text)) {
       return { text, detectedLang: from, usedService: 'NONE' };
@@ -30,11 +41,15 @@ export const UniversalTranslator = (() => {
 
     for (let api of apis) {
       try {
-        const result = api.key ? await api.func(text, from, to, api.key) : await api.func(text, from, to);
+        const providerPromise = api.key
+          ? api.func(text, from, to, api.key)
+          : api.func(text, from, to);
+        const result = await withTimeout(providerPromise, api.name);
         if (result && typeof result === 'object' && result.text && result.text !== text && result.text.length > 0) {
           return result;
         }
-      } catch {
+      } catch (error) {
+        console.warn(`[Translator] ${api.name} failed:`, error?.message || error);
         continue;
       }
     }
@@ -50,7 +65,10 @@ export const UniversalTranslator = (() => {
     // Try batch API first (Google free batch)
     if (useFreeMode || !apiKeys?.googleKey) {
       try {
-        const batchResult = await TranslateProvider.googleFreeBatch(texts, from, to);
+        const batchResult = await withTimeout(
+          TranslateProvider.googleFreeBatch(texts, from, to),
+          'googleFreeBatch'
+        );
         if (batchResult && Array.isArray(batchResult) && batchResult.length === texts.length) {
           return batchResult;
         }

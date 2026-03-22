@@ -6,6 +6,7 @@ import { createDisplaySettingsController } from './controllers/displaySettings.j
 import { populateLanguageSelect } from '../common/languages.js';
 import { initThemeController } from '../common/themeController.js';
 import { DEFAULT_GEMINI_TTS_VOICE } from '../common/geminiTts.js';
+import { DEFAULT_HOME_FEATURE_FLAGS, normalizeHomeFeatureFlags } from '../common/featureFlags.js';
 
 const DEFAULT_SETTINGS = {
   googleKey: '',
@@ -18,9 +19,11 @@ const DEFAULT_SETTINGS = {
   provider: 'google',
   useFreeMode: false,
   quickTranslateEnabled: true,
+  autoTranslateFromHistory: true,
   translationColor: 'default',
   defaultSourceLang: 'auto',
-  defaultTargetLang: 'id'
+  defaultTargetLang: 'id',
+  homeFeatureFlags: DEFAULT_HOME_FEATURE_FLAGS
 };
 
 async function loadSettings() {
@@ -35,9 +38,11 @@ async function loadSettings() {
     'provider',
     'useFreeMode',
     'quickTranslateEnabled',
+    'autoTranslateFromHistory',
     'translationColor',
     'defaultSourceLang',
-    'defaultTargetLang'
+    'defaultTargetLang',
+    'homeFeatureFlags'
   ]);
 }
 
@@ -66,7 +71,11 @@ export async function initializeOptionsPage() {
   bindPasswordToggles();
 
   const loaded = await loadSettings();
-  const settings = { ...DEFAULT_SETTINGS, ...loaded };
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    ...loaded,
+    homeFeatureFlags: normalizeHomeFeatureFlags(loaded.homeFeatureFlags)
+  };
 
   const apiController = createApiSettingsController({ message });
   const languageController = createLanguageSettingsController();

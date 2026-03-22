@@ -437,7 +437,7 @@ export function initQuickTranslate() {
         return translation;
       }
 
-      if (attempt >= 1) {
+      if (attempt >= QUICK_TRANSLATE_RETRY_DELAYS.length) {
         return null;
       }
 

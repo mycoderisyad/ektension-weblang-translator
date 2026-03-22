@@ -5,11 +5,9 @@ import { UI } from './ui.js';
 import { Tooltip } from './tooltip.js';
 
 export const TranslationEngine = (() => {
-  
-  // Translation state
   let isTranslatingFlag = false;
+  let isObserverTranslationActive = false;
   let shouldStop = false;
-  // Guard flag: pause MutationObserver callbacks while we are writing to the DOM
   let _applyingTranslation = false;
   let translationData = {
     originalTexts: [],
@@ -310,6 +308,7 @@ export const TranslationEngine = (() => {
     }
     
     isTranslatingFlag = true;
+    isObserverTranslationActive = true;
     shouldStop = false;
     translationData = {
       originalTexts: [],
@@ -340,13 +339,12 @@ export const TranslationEngine = (() => {
     let mutationTimer = null;
     TextSelector.startMutationObserver();
     TextSelector.setOnNewNodes((newNodes) => {
-      // Skip if we ourselves are currently writing to the DOM
-      if (_applyingTranslation || !isTranslatingFlag || shouldStop) return;
+      if (_applyingTranslation || !isObserverTranslationActive || shouldStop) return;
       mutationQueue.push(...newNodes);
       if (mutationTimer) clearTimeout(mutationTimer);
       mutationTimer = setTimeout(async () => {
         const batch = mutationQueue.splice(0);
-        if (batch.length > 0 && isTranslatingFlag && !shouldStop) {
+        if (batch.length > 0 && isObserverTranslationActive && !shouldStop) {
           await translateNodeBatch(batch, sourceLang, targetLang);
         }
       }, 300);
@@ -631,6 +629,8 @@ export const TranslationEngine = (() => {
   // --- Restore Original Text ---
   
   function restoreOriginalText() {
+    isObserverTranslationActive = false;
+
     // Restore text nodes using stored original texts
     TextSelector.nodesAll.forEach(node => {
       const origData = TextSelector.originalTexts.get(node);
@@ -736,6 +736,7 @@ export const TranslationEngine = (() => {
     isTranslating: () => isTranslatingFlag,
     stopTranslation: () => {
       shouldStop = true;
+      isObserverTranslationActive = false;
       updateProgress(
         translationData.progress.current,
         translationData.progress.total,

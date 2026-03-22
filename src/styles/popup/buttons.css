@@ -1,28 +1,102 @@
-.button-row { display: grid; grid-template-columns: 1.6fr .9fr .9fr; gap: 8px; margin-top: 12px; margin-bottom: 2px; }
-.button-row .btn-primary { margin-top: 0; }
-.button-row .btn-secondary { font-size: 11px; padding: 8px 6px; }
+/* ─── Button Row Layout ─────────────────────────────── */
+.button-row {
+  display: grid;
+  grid-template-columns: 1.6fr 0.9fr 0.9fr;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+  margin-bottom: 2px;
+}
+
+.button-row .btn-primary  { margin-top: 0; }
+.button-row .btn-secondary { font-size: 11px; padding: var(--sp-2) 6px; }
 .button-row .btn-secondary svg { width: 12px; height: 12px; }
 
-.btn-primary, .btn-secondary, .btn-export, .btn-text {
-  display: flex; align-items: center; gap: 7px; font-weight: 500; font-family: inherit; font-size: 12.4px;
-  border-radius: var(--btn-radius); border: 1px solid var(--border); cursor: pointer;
-  transition: background var(--transition), border-color var(--transition), color var(--transition);
-  text-align: center; justify-content: center;
+/* ─── Base Button Reset ─────────────────────────────── */
+.btn-primary,
+.btn-secondary,
+.btn-danger,
+.btn-export,
+.btn-text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-weight: 500;
+  font-family: var(--font-base);
+  font-size: 12.4px;
+  border-radius: var(--btn-radius);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+  text-align: center;
 }
-.btn-primary { background: var(--bg-dark); color: var(--text-main); padding: var(--btn-padding); margin-top: 7px; margin-bottom: 2px; }
-.btn-primary:hover { background: var(--bg-darker); border-color: var(--text-secondary); }
-.btn-primary:active { background: var(--bg-dark); }
-.btn-primary.translating { background: #ef4444 !important; border-color: #dc2626 !important; animation: pulse 2s infinite; }
-.btn-primary.translating:hover { background: #dc2626 !important; }
-@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.8} }
 
-.btn-secondary { background: var(--highlight); color: var(--text-secondary); border: 1px solid var(--border); padding: 8px 10px; white-space: nowrap; }
-.btn-secondary:hover { background: var(--border); color: var(--text-main); }
+/* ─── Primary — main CTA ───────────────────────────── */
+.btn-primary {
+  background: var(--surface-base);
+  color: var(--text-primary);
+  padding: var(--btn-padding);
+  margin-top: 7px;
+  margin-bottom: 2px;
+}
 
-.btn-export { background: var(--bg-dark); color: var(--text-secondary); border: 1px solid var(--border); padding: 6px 10px; font-size: 11.5px; gap: 5px; }
-.btn-export:hover { background: var(--border); color: var(--text-main); }
+.btn-primary:hover  { background: var(--surface-raised); border-color: var(--text-secondary); }
+.btn-primary:active { background: var(--surface-base); }
 
-.btn-text { background: none; color: var(--text-secondary); border: none; padding: 6px 8px; font-size: 11.5px; gap: 4px; }
-.btn-text:hover { background: var(--highlight); color: var(--text-main); }
+/* Translating state — red pulsing */
+.btn-primary.translating {
+  background: var(--color-danger) !important;
+  border-color: var(--color-danger-dark) !important;
+  animation: btn-pulse 2s infinite;
+}
+.btn-primary.translating:hover { background: var(--color-danger-dark) !important; }
 
+@keyframes btn-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.8; } }
 
+/* ─── Secondary — ghost action ─────────────────────── */
+.btn-secondary {
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  padding: var(--sp-2) 10px;
+  white-space: nowrap;
+}
+
+.btn-secondary:hover { background: var(--border-subtle); color: var(--text-primary); }
+
+/* ─── Danger — destructive action ─────────────────── */
+.btn-danger {
+  background: var(--color-danger-muted);
+  color: var(--color-danger);
+  border: 1px solid var(--color-danger-border);
+  padding: var(--sp-2) 10px;
+}
+
+.btn-danger:hover { background: var(--color-danger); color: #fff; border-color: var(--color-danger-dark); }
+
+/* ─── Export — icon + label compact ───────────────── */
+.btn-export {
+  background: var(--surface-base);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  padding: 6px 10px;
+  font-size: 11.5px;
+  gap: 5px;
+}
+
+.btn-export:hover { background: var(--border-subtle); color: var(--text-primary); }
+
+/* ─── Text — no background ─────────────────────────── */
+.btn-text {
+  background: none;
+  color: var(--text-secondary);
+  border: none;
+  padding: 6px var(--sp-2);
+  font-size: 11.5px;
+  gap: 4px;
+}
+
+.btn-text:hover { background: var(--surface-muted); color: var(--text-primary); }

@@ -1,3 +1,5 @@
+@import url('../shared/tokens.css');
+
 html,
 body,
 .app-container {
@@ -12,33 +14,13 @@ body,
   overflow: auto;
   box-sizing: border-box;
 }
-:root {
-  --bg-dark: #1a1a1a;
-  --bg-darker: #232323;
-  --border: #404040;
-  --text-main: #e5e5e5;
-  --text-secondary: #a0a0a0;
-  --accent: #22c55e;
-  --error: #ef4444;
-  --highlight: #333;
-  --transition: 0.14s;
-  --radius: 8px;
-  --btn-padding: 9px 14px;
-  --btn-radius: 8px;
-}
-[data-theme="light"] {
-  --bg-dark: #f8fafc;
-  --bg-darker: #f1f5f9;
-  --border: #cbd5e1;
-  --text-main: #334155;
-  --text-secondary: #64748b;
-  --highlight: #e2e8f0;
-}
+
 *, *::before, *::after { box-sizing: border-box; }
+
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background: var(--bg-dark);
-  color: var(--text-main);
+  font-family: var(--font-base);
+  background: var(--surface-base);
+  color: var(--text-primary);
   margin: 0;
   padding: 0;
   width: 100%;
@@ -49,7 +31,8 @@ body {
   overflow-y: auto;
   overflow-x: hidden;
 }
+
 ::-webkit-scrollbar { width: 4px; }
-::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
-::-webkit-scrollbar-track { background: var(--bg-darker); border-radius: 2px; }
+::-webkit-scrollbar-thumb { background: var(--border-subtle); border-radius: 2px; }
+::-webkit-scrollbar-track { background: var(--surface-raised); border-radius: 2px; }
 *:focus { outline: 1px solid var(--text-secondary); outline-offset: 1px; }

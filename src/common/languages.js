@@ -43,35 +43,90 @@ export const LANGUAGES = [
   { code: 'eu', name: 'Basque' },
   { code: 'ca', name: 'Catalan' },
   { code: 'gl', name: 'Galician' },
+  { code: 'sq', name: 'Albanian' },
   { code: 'af', name: 'Afrikaans' },
   { code: 'sw', name: 'Swahili' },
   { code: 'am', name: 'Amharic' },
   { code: 'bn', name: 'Bengali' },
+  { code: 'bs', name: 'Bosnian' },
+  { code: 'ceb', name: 'Cebuano' },
+  { code: 'ny', name: 'Chichewa' },
+  { code: 'co', name: 'Corsican' },
+  { code: 'eo', name: 'Esperanto' },
+  { code: 'tl', name: 'Filipino' },
+  { code: 'fy', name: 'Frisian' },
+  { code: 'ka', name: 'Georgian' },
+  { code: 'el', name: 'Greek' },
   { code: 'gu', name: 'Gujarati' },
+  { code: 'ht', name: 'Haitian Creole' },
+  { code: 'ha', name: 'Hausa' },
+  { code: 'haw', name: 'Hawaiian' },
+  { code: 'hmn', name: 'Hmong' },
+  { code: 'ig', name: 'Igbo' },
+  { code: 'jw', name: 'Javanese' },
   { code: 'kn', name: 'Kannada' },
-  { code: 'ml', name: 'Malayalam' },
-  { code: 'mr', name: 'Marathi' },
-  { code: 'ne', name: 'Nepali' },
-  { code: 'pa', name: 'Punjabi' },
-  { code: 'si', name: 'Sinhala' },
-  { code: 'ta', name: 'Tamil' },
-  { code: 'te', name: 'Telugu' },
-  { code: 'ur', name: 'Urdu' },
-  { code: 'fa', name: 'Persian' },
-  { code: 'ps', name: 'Pashto' },
-  { code: 'sd', name: 'Sindhi' },
-  { code: 'ky', name: 'Kyrgyz' },
   { code: 'kk', name: 'Kazakh' },
-  { code: 'uz', name: 'Uzbek' },
-  { code: 'tg', name: 'Tajik' },
+  { code: 'km', name: 'Khmer' },
+  { code: 'rw', name: 'Kinyarwanda' },
+  { code: 'ky', name: 'Kyrgyz' },
+  { code: 'lo', name: 'Lao' },
+  { code: 'la', name: 'Latin' },
+  { code: 'lb', name: 'Luxembourgish' },
+  { code: 'mk', name: 'Macedonian' },
+  { code: 'mg', name: 'Malagasy' },
+  { code: 'ml', name: 'Malayalam' },
+  { code: 'mi', name: 'Maori' },
+  { code: 'mr', name: 'Marathi' },
   { code: 'mn', name: 'Mongolian' },
   { code: 'my', name: 'Myanmar' },
-  { code: 'km', name: 'Khmer' },
-  { code: 'lo', name: 'Lao' },
-  { code: 'ka', name: 'Georgian' },
-  { code: 'hy', name: 'Armenian' },
-  { code: 'az', name: 'Azerbaijani' },
+  { code: 'ne', name: 'Nepali' },
+  { code: 'ps', name: 'Pashto' },
+  { code: 'fa', name: 'Persian' },
+  { code: 'pa', name: 'Punjabi' },
+  { code: 'sm', name: 'Samoan' },
+  { code: 'gd', name: 'Scots Gaelic' },
+  { code: 'sr', name: 'Serbian' },
+  { code: 'st', name: 'Sesotho' },
+  { code: 'sn', name: 'Shona' },
+  { code: 'sd', name: 'Sindhi' },
+  { code: 'si', name: 'Sinhala' },
+  { code: 'so', name: 'Somali' },
+  { code: 'su', name: 'Sundanese' },
+  { code: 'tg', name: 'Tajik' },
+  { code: 'ta', name: 'Tamil' },
+  { code: 'tt', name: 'Tatar' },
+  { code: 'te', name: 'Telugu' },
+  { code: 'uz', name: 'Uzbek' },
+  { code: 'xh', name: 'Xhosa' },
+  { code: 'yi', name: 'Yiddish' },
+  { code: 'yo', name: 'Yoruba' },
+  { code: 'zu', name: 'Zulu' },
 ];
+
+/**
+ * Build a fast lookup map from the LANGUAGES array.
+ * Handles alternate codes (e.g. 'iw' → Hebrew, 'zh' → Chinese Simplified).
+ */
+const _langMap = (() => {
+  const map = {};
+  for (const lang of LANGUAGES) {
+    map[lang.code] = lang.name;
+  }
+  // Alternate / legacy codes
+  map['iw'] = 'Hebrew';       // Google Translate alternate code for Hebrew
+  map['zh-CN'] = 'Chinese (Simplified)';
+  return map;
+})();
+
+/**
+ * Returns the human-readable language name for a given BCP-47 code.
+ * Falls back to 'English' if the code is unrecognised.
+ * @param {string} code - BCP-47 language code (e.g. 'id', 'zh-TW')
+ * @returns {string}
+ */
+export function getLanguageName(code) {
+  return _langMap[code] ?? 'English';
+}
 
 /**
  * Populates a <select> element with language options.

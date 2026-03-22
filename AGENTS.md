@@ -1,16 +1,55 @@
 # AGENTS.md
 
-## Cursor Cloud specific instructions
+## AI-Agent Instructions
 
 ### Overview
 
-WebLang Translator is a Chrome Extension (Manifest V3) for web page translation with multi-provider support and AI analysis. It is a single-package repo with one dev dependency (`esbuild`).
+WebLang Translator is a Chrome Extension (Manifest V3) for web page translation with multi-provider support (Google, Microsoft, MyMemory, LibreTranslate) and AI-powered analysis via the Gemini API. It is a single-package repo with one dev dependency (`esbuild`). The current version is maintained in `manifest.json`.
+
+### Architecture
+
+```
+src/
+├── background/         # Service worker & backend logic
+│   ├── main.js         # Service worker entry: context menus, commands, message routing
+│   ├── translator.js   # Translation orchestration (batch, cache, rate-limit)
+│   ├── providers.js    # Translation provider implementations (Google, Microsoft, etc.)
+│   ├── aiService.js    # Gemini AI integration (summarize, analyze, custom prompt)
+│   └── export.js       # Export translations (TXT, CSV, JSON)
+├── content/            # Content scripts injected into web pages
+│   ├── main.js         # Content script entry: message handling, orchestration
+│   ├── translationEngine.js  # Full-page & partial translation engine with batching
+│   ├── textSelector.js # Text selection detection and handling
+│   ├── quickTranslate.js     # Quick-translate floating widget
+│   ├── tooltip.js      # Mouse-over tooltip for showing original text
+│   ├── aiPopup.js      # AI analysis popup overlay
+│   ├── tts.js          # Text-to-Speech playback
+│   ├── ui.js           # Content script UI helpers (progress bar, banners)
+│   └── domUtils.js     # DOM utility functions
+├── common/             # Shared modules used by both background & content
+│   ├── languages.js    # Supported language list
+│   ├── storage.js      # Chrome storage wrappers
+│   ├── history.js      # Translation history management
+│   ├── themeController.js    # Dark/light theme toggling
+│   ├── featureFlags.js # Feature flag constants
+│   ├── rateLimiter.js  # API rate limiter
+│   ├── runtimeEvents.js      # Chrome runtime event helpers
+│   └── geminiTts.js    # Gemini TTS integration
+├── popup/              # Side panel / popup UI (HTML + JS)
+├── options/            # Options/settings page (HTML + JS)
+└── styles/             # CSS stylesheets
+```
+
+Key files at root:
+- `manifest.json` — Extension manifest (Manifest V3), defines permissions, commands, content scripts
+- `build.mjs` — esbuild build script (bundles `src/` → `build/`)
+- `package.json` — NPM config; only dev dependency is `esbuild`
 
 ### Build and Dev
 
-- `npm run build` -- one-shot production build to `build/`
-- `npm run dev` (or `npm run watch`) -- esbuild watch mode with live rebuilds
-- `npm run clean` -- removes `build/`
+- `npm run build` — one-shot production build to `build/`
+- `npm run dev` (or `npm run watch`) — esbuild watch mode with live rebuilds
+- `npm run clean` — removes `build/`
 
 ### Testing in Chrome
 
@@ -21,15 +60,43 @@ There is no automated test suite. Manual testing requires:
 3. Click "Load unpacked" and select the `build/` folder
 4. Navigate to any web page and interact with the extension popup/side panel
 
+### Key Features
+
+- **Full-page translation** with batching and progress tracking
+- **Text selection translation** with floating quick-translate widget
+- **Mouse-over tooltip** showing original text on translated elements
+- **AI analysis** via Gemini API (summarize, analyze, custom prompts) with user-configurable model name
+- **Text-to-Speech** playback for translated text
+- **Context menu** integration (right-click to translate selection)
+- **Keyboard shortcuts**: `Ctrl+Shift+T` (translate page), `Ctrl+Shift+Q` (toggle quick translate)
+- **Dark/light theme** toggle in the side panel
+- **Translation history** and export (TXT, CSV, JSON)
+- **Translation caching** and rate limiting for API efficiency
+
 ### Lint / Formatting
 
 No ESLint, Prettier, or other lint/format tools are configured. If adding them, update `package.json` scripts accordingly.
 
-### GitHub Pages
+### CI/CD
+
+#### GitHub Pages
 
 The `docs/` folder is configured for GitHub Pages via Jekyll (cayman theme). The privacy policy at `docs/privacy-policy.md` is set as the root page (`permalink: /`). Deployment is automated via `.github/workflows/deploy-pages.yml` on pushes to `main` that modify `docs/`. The repository owner must enable GitHub Pages in Settings > Pages > Source: "GitHub Actions" for the workflow to deploy.
+
+#### Release Workflow
+
+`.github/workflows/release.yml` runs on pushes to `main` (excluding `docs/`, `README.md`, `AGENTS.md`, `.gitignore`). It:
+
+1. Auto-bumps the patch version in `manifest.json`
+2. Installs dependencies and builds the extension
+3. Creates a ZIP of the `build/` folder
+4. Commits the version bump with `[skip ci]`
+5. Creates a GitHub release with the ZIP attached and auto-generated release notes
 
 ### Gotchas
 
 - The extension uses `chrome.*` APIs that only work inside a Chromium browser extension context; content scripts and background service worker cannot be tested outside Chrome.
 - `npm run dev` runs esbuild in watch mode and does not exit; it must be backgrounded or run in a separate terminal.
+- The AI model name is user-configurable in the settings page; do not hardcode model names in `aiService.js`.
+- Full-page translation uses batching to avoid browser lag — changes to batch size or concurrency in `translationEngine.js` should be tested carefully on large pages.
+- The release workflow auto-bumps the patch version; do not manually bump the version in `manifest.json` before pushing to `main`.

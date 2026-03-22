@@ -596,7 +596,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             fileType: 'pdf',
             content: message.content,
             filename: `weblang-ai-result-${Date.now()}`,
-            title: message.title || 'WebLang AI Result'
+            title: message.title || 'WebLang AI Result',
+            url: message.url || ''
           });
           sendResponse({ success: ok });
         } catch (e) {
@@ -615,7 +616,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const ok = await ExportUtils.doExport({
           fileType: message.fileType,
           content: message.content,
-          filename: 'ai-analysis-result'
+          filename: 'ai-analysis-result',
+          title: message.title || 'AI Result',
+          url: message.url || ''
         });
         sendResponse({ success: ok });
         return;

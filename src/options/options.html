@@ -49,12 +49,34 @@
                   </span>
                 </label>
               </section>
+
+              <section class="section section-card section-card--compact">
+                <div class="section-heading">
+                  <h2>History Re-Apply</h2>
+                  <p>Automatically translate a page again when its URL matches a saved history entry.</p>
+                </div>
+                <label class="checkbox-label checkbox-card">
+                  <input type="checkbox" id="autoTranslateFromHistory" />
+                  <span>
+                    <strong>Auto Translate from History</strong>
+                    <small>Run page translation again using the last saved mode and languages for that exact URL.</small>
+                  </span>
+                </label>
+              </section>
             </div>
 
             <section class="section section-card" id="apiSection">
               <div class="section-heading">
                 <h2>API Keys and AI Controls</h2>
-                <p>Keep your Gemini key saved, then turn AI analysis or Gemini TTS on only when you want to use them.</p>
+                <p>Save your provider keys here. Gemini powers AI Analysis and Gemini TTS.</p>
+              </div>
+
+              <div class="callout-row">
+                <div>
+                  <strong>Need a Gemini API key?</strong>
+                  <p>Create one in Google AI Studio, then paste it here to unlock AI Analysis and Gemini TTS.</p>
+                </div>
+                <a class="inline-link-btn" href="https://aistudio.google.com/api-keys" target="_blank" rel="noreferrer">Get API key</a>
               </div>
 
               <div class="field-grid">
@@ -138,7 +160,7 @@
             <section class="section section-card">
               <div class="section-heading">
                 <h2>Default Languages</h2>
-                <p>Set the source and target language used when the popup or page tools start.</p>
+                <p>Choose the default language pair used when the popup starts a new translation.</p>
               </div>
               <div class="language-grid">
                 <label>
@@ -148,6 +170,39 @@
                 <label>
                   Default Target Language
                   <select id="defaultTargetLang"></select>
+                </label>
+              </div>
+            </section>
+
+            <section class="section section-card">
+              <div class="section-heading">
+                <h2>Optional Home Features</h2>
+                <p>Show only the tools you want on the home panel. Disabled sections are hidden and blocked.</p>
+              </div>
+
+              <div class="field-grid field-grid--switches">
+                <label class="checkbox-label checkbox-card">
+                  <input type="checkbox" id="featureAiAnalysis" />
+                  <span>
+                    <strong>AI Analysis</strong>
+                    <small>Show summarize, analyze, and keyword tools on the home panel.</small>
+                  </span>
+                </label>
+
+                <label class="checkbox-label checkbox-card">
+                  <input type="checkbox" id="featureHistory" />
+                  <span>
+                    <strong>History</strong>
+                    <small>Show translation history and keep its controls available in the home panel.</small>
+                  </span>
+                </label>
+
+                <label class="checkbox-label checkbox-card">
+                  <input type="checkbox" id="featureExport" />
+                  <span>
+                    <strong>Export</strong>
+                    <small>Show export actions for translated text and AI results.</small>
+                  </span>
                 </label>
               </div>
             </section>

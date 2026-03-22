@@ -33,7 +33,7 @@
     <!-- Scrollable Content -->
     <div class="app-content" id="mainView">
       <!-- Translation Section -->
-      <div class="section">
+      <div class="section" id="translationSection">
         <div class="section-header">
           <svg class="section-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
             <path d="M5 8l6 6"></path>
@@ -107,6 +107,11 @@
           <input type="checkbox" id="tooltipSwitch" />
         </label>
 
+        <label class="toggle-row" style="margin-top: 6px">
+          <span>Auto translate from history</span>
+          <input type="checkbox" id="autoHistorySwitch" />
+        </label>
+
         <!-- API Monitor -->
         <div id="apiMonitor" class="api-monitor">
           <div class="api-status">
@@ -164,7 +169,7 @@
       </div>
 
       <!-- AI Features Section -->
-      <div class="section">
+      <div class="section" id="aiSection" data-feature-section="aiAnalysis">
         <div class="section-header">
           <svg class="section-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
             <path
@@ -202,7 +207,7 @@
       </div>
 
       <!-- Export Section -->
-      <div class="section">
+      <div class="section" id="exportSection" data-feature-section="export">
         <div class="section-header">
           <svg class="section-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -261,6 +266,20 @@
         </div>
       </div>
 
+      <div class="section" id="historySection" data-feature-section="history">
+        <div class="section-header">
+          <svg class="section-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path d="M12 8v5l3 3"></path>
+            <circle cx="12" cy="12" r="10"></circle>
+          </svg>
+          <span>Translation History</span>
+        </div>
+
+        <div id="historyEmpty" class="history-empty">No translations recorded yet.</div>
+        <div id="historyList" class="history-list"></div>
+        <button id="clearHistoryBtn" class="btn-text history-clear-btn">Clear History</button>
+      </div>
+
       <!-- Footer -->
       <div class="app-footer">
         <div class="footer-left">
@@ -299,31 +318,46 @@
           Back
         </button>
       </div>
-      <div class="options-wrap">
+        <div class="options-wrap">
         <form id="apiForm" autocomplete="off">
-          <!-- Quick Translate Toggle -->
-          <div class="section">
-            <h3>Quick Translate</h3>
+          <div class="section section-clean">
+            <div class="settings-block-head">
+              <h3>Translation Experience</h3>
+              <p>Keep core page translation behavior simple and predictable.</p>
+            </div>
             <label class="checkbox-label">
               <input type="checkbox" id="quickTranslateEnabled" />
               <strong>Enable Quick Translate</strong>
             </label>
-            <small>When enabled, selecting text will show a translate popup near the cursor.</small>
-          </div>
+            <small>Show a compact translation popup when text is selected.</small>
 
-          <!-- Translation Mode -->
-          <div class="section">
-            <h3>Translation Mode</h3>
+            <label class="checkbox-label">
+              <input type="checkbox" id="autoTranslateFromHistory" />
+              <strong>Auto Translate from History</strong>
+            </label>
+            <small>Automatically re-run translation when the current page matches a saved history URL.</small>
+
             <label class="checkbox-label">
               <input type="checkbox" id="useFreeMode" />
               <strong>Use Free Mode</strong>
             </label>
-            <small>Free mode doesn't require an API key, suitable for light usage</small>
+            <small>Prefer free providers and skip paid provider requests.</small>
           </div>
 
-          <!-- API Keys (only shown in paid mode) -->
-          <div class="section" id="apiSection">
-            <h3>API Keys (Paid Mode)</h3>
+          <div class="section section-clean" id="apiSection">
+            <div class="settings-block-head">
+              <h3>API Keys and AI</h3>
+              <p>Add provider keys here. Gemini is required for AI Analysis and Gemini TTS.</p>
+            </div>
+
+            <div class="settings-callout">
+              <div>
+                <strong>Need a Gemini API key?</strong>
+                <p>Create one in Google AI Studio and paste it here when you want AI features.</p>
+              </div>
+              <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noreferrer" class="settings-link-btn">Get API key</a>
+            </div>
+
             <label>Google Translate API Key
               <div class="input-with-toggle">
                 <input type="password" id="googleKey" placeholder="API Key (optional)" />
@@ -374,12 +408,12 @@
 
             <label>Gemini AI Model
               <input type="text" id="geminiModel" placeholder="gemini-2.0-flash (default)" />
-              <small style="color:#888; font-size:11px;">e.g. gemini-2.5-flash, gemini-2.5-flash-lite, gemini-2.0-flash-lite, etc.</small>
+              <small>Examples: gemini-2.5-flash, gemini-2.5-flash-lite, gemini-2.0-flash-lite.</small>
             </label>
 
             <label>Gemini TTS Voice
               <select id="geminiTtsVoice"></select>
-              <small style="color:#888; font-size:11px;">Used for TTS when Gemini API key is configured. Model is fixed to gemini-2.5-flash-preview-tts.</small>
+              <small>Used when Gemini TTS is enabled. The TTS model stays fixed internally.</small>
             </label>
 
             <label>Translation Provider Priority
@@ -390,9 +424,11 @@
             </label>
           </div>
 
-          <!-- Language Settings -->
-          <div class="section">
-            <h3>Default Language Settings</h3>
+          <div class="section section-clean">
+            <div class="settings-block-head">
+              <h3>Default Languages</h3>
+              <p>Pick the default language pair used by new translation runs.</p>
+            </div>
             <div class="language-grid">
               <label>Default Source Language
                 <!-- Populated dynamically via languages.js -->
@@ -405,16 +441,40 @@
             </div>
           </div>
 
+          <div class="section section-clean">
+            <div class="settings-block-head">
+              <h3>Home Panel</h3>
+              <p>Control which optional tools appear on the home panel.</p>
+            </div>
+            <label class="checkbox-label">
+              <input type="checkbox" id="featureAiAnalysis" />
+              <strong>Show AI Analysis on Home</strong>
+            </label>
+            <small>Hide the AI Analysis section and block its actions when disabled.</small>
+
+            <label class="checkbox-label">
+              <input type="checkbox" id="featureHistory" />
+              <strong>Show History on Home</strong>
+            </label>
+            <small>Hide translation history and stop its controls when disabled.</small>
+
+            <label class="checkbox-label">
+              <input type="checkbox" id="featureExport" />
+              <strong>Show Export on Home</strong>
+            </label>
+            <small>Hide export actions and block export requests when disabled.</small>
+          </div>
+
           <button type="submit" class="btn-primary" style="width:100%; margin-top:10px;">Save Settings</button>
           <div id="savedMsg"></div>
         </form>
         <hr />
         <div class="tips">
-          <b>Usage Tips:</b><br />
-          <div class="tip-item"><strong>Free Mode:</strong> Ideal for daily use, no cost limits</div>
-          <div class="tip-item"><strong>Paid Mode:</strong> More accurate, faster results, and supports more languages</div>
-          <div class="tip-item"><strong>Gemini API:</strong> Free for AI features (summarize, analyze, keywords)</div>
-          <div class="tip-item"><strong>Auto Fallback:</strong> If paid API fails, automatically falls back to free mode</div>
+          <b>Quick Notes:</b><br />
+          <div class="tip-item"><strong>Free Mode:</strong> Good for lightweight page translation without paid provider keys.</div>
+          <div class="tip-item"><strong>Gemini:</strong> Required only for AI Analysis and Gemini TTS.</div>
+          <div class="tip-item"><strong>History Re-Apply:</strong> Re-runs translation from saved URL settings instead of restoring old DOM output.</div>
+          <div class="tip-item"><strong>Fallback:</strong> If a paid provider fails, the translator can still fall back to free providers.</div>
         </div>
       </div>
     </div>

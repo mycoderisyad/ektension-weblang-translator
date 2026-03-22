@@ -237,6 +237,13 @@ export const TextSelector = (() => {
 
       for (const mutation of mutations) {
         mutation.addedNodes.forEach(node => {
+          // Skip nodes whose parent is already translated (our own writes)
+          if (node instanceof Text) {
+            const parent = node.parentElement;
+            if (parent && parent.hasAttribute('data-weblang-processed')) return;
+          }
+          if (node instanceof HTMLElement && node.hasAttribute('data-weblang-processed')) return;
+
           if (isTranslatableNode(node)) {
             freshNodes.push(node);
           }

@@ -34,8 +34,8 @@ async function run() {
     bundle: true,
     format: 'iife',
     target: ['chrome110'],
-    sourcemap: true,
-    minify: false,
+    sourcemap: isWatch,
+    minify: !isWatch,
     legalComments: 'none',
     define: {
       'process.env.NODE_ENV': '"production"'

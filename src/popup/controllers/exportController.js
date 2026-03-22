@@ -1,7 +1,22 @@
 import { StorageUtils } from '../../common/storage.js';
+import { isFeatureEnabled } from '../../common/featureFlags.js';
 
-export function createExportController({ sendToContent, sendToBackground, setStatus }) {
+export function createExportController({ sendToContent, sendToBackground, ensureContentScript, setStatus }) {
   async function exportTranslation(fileType) {
+    const prefs = await StorageUtils.get(['homeFeatureFlags']);
+    if (!isFeatureEnabled(prefs.homeFeatureFlags, 'export')) {
+      setStatus('Export is disabled in settings');
+      setTimeout(() => setStatus(''), 2000);
+      return;
+    }
+
+    const ready = await ensureContentScript();
+    if (!ready) {
+      setStatus('This page is not ready for export');
+      setTimeout(() => setStatus(''), 2500);
+      return;
+    }
+
     setStatus(fileType === 'pdf' ? 'Exporting PDF...' : 'Exporting...');
     const data = await sendToContent({ type: 'GET_TRANSLATION_DATA' });
 
@@ -32,6 +47,13 @@ export function createExportController({ sendToContent, sendToBackground, setSta
   }
 
   async function exportAiResult(fileType) {
+    const prefs = await StorageUtils.get(['homeFeatureFlags']);
+    if (!isFeatureEnabled(prefs.homeFeatureFlags, 'export')) {
+      setStatus('Export is disabled in settings');
+      setTimeout(() => setStatus(''), 2000);
+      return;
+    }
+
     const data = await StorageUtils.getLocal(['aiLastResult', 'aiLastType']);
     if (!data.aiLastResult) {
       setStatus('No AI result to export');

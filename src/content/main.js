@@ -9,6 +9,22 @@ import { Tooltip } from './tooltip.js';
 // Guard against duplicate listener registration across frames
 const __g = typeof window !== 'undefined' ? window : globalThis;
 
+async function notifyBackground(type, payload = {}) {
+  try {
+    await chrome.runtime.sendMessage({ type, ...payload });
+  } catch (error) {
+    console.debug('Background notification skipped:', error);
+  }
+}
+
+function getWordCount(texts = []) {
+  return texts
+    .join(' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+}
+
 if (!__g.__WEBLANG_CS_INIT) {
   __g.__WEBLANG_CS_INIT = true;
 
@@ -20,7 +36,16 @@ if (!__g.__WEBLANG_CS_INIT) {
 
     if (msg.type === 'TRANSLATE_PAGE') {
       (async () => {
+        const startedPayload = {
+          mode: msg.mode || 'paragraph',
+          sourceLang: msg.sourceLang || 'auto',
+          targetLang: msg.targetLang || 'id',
+          url: window.location.href,
+          title: document.title
+        };
         try {
+          await notifyBackground('PAGE_TRANSLATION_STARTED', startedPayload);
+
           let result;
           if (msg.mode === 'paragraph') {
             result = await TranslationEngine.translateParagraphMode(
@@ -35,9 +60,30 @@ if (!__g.__WEBLANG_CS_INIT) {
           } else {
             result = { success: false, error: 'Invalid translation mode' };
           }
+          const data = TranslationEngine.getTranslationData();
+          if (result?.success) {
+            await notifyBackground('PAGE_TRANSLATION_FINISHED', {
+              ...startedPayload,
+              success: true,
+              translatedCount: data.translatedTexts.length,
+              wordCount: getWordCount(data.translatedTexts)
+            });
+          } else {
+            await notifyBackground('PAGE_TRANSLATION_FINISHED', {
+              ...startedPayload,
+              success: false,
+              error: result?.error || 'Translation failed'
+            });
+          }
           sendResponse(result);
         } catch (error) {
           console.error('Translation error:', error);
+          TranslationEngine.resetState();
+          await notifyBackground('PAGE_TRANSLATION_FINISHED', {
+            ...startedPayload,
+            success: false,
+            error: error.message
+          });
           sendResponse({ success: false, error: error.message });
         }
       })();
@@ -51,12 +97,54 @@ if (!__g.__WEBLANG_CS_INIT) {
     }
 
     if (msg.type === 'GET_TRANSLATION_STATUS' || msg.action === 'getTranslationStatus') {
+      const data = TranslationEngine.getTranslationData();
       sendResponse({
         success: true,
         isTranslating: TranslationEngine.isTranslating(),
-        data: TranslationEngine.getTranslationData()
+        data
       });
       return;
+    }
+
+    if (msg.type === 'TRANSLATE_SELECTION') {
+      (async () => {
+        const selectedText = (msg.text || window.getSelection()?.toString() || '').trim();
+        if (!selectedText) {
+          sendResponse({ success: false, error: 'No text selected' });
+          return;
+        }
+
+        try {
+          const translation = await new Promise((resolve) => {
+            chrome.runtime.sendMessage(
+              {
+                type: 'TRANSLATE_TEXT',
+                text: selectedText,
+                from: msg.sourceLang || 'auto',
+                to: msg.targetLang || 'id'
+              },
+              (resp) => {
+                if (chrome.runtime.lastError) {
+                  resolve(null);
+                  return;
+                }
+                resolve(resp?.translation || null);
+              }
+            );
+          });
+
+          if (!translation || translation === selectedText) {
+            sendResponse({ success: false, error: 'Selection translation failed' });
+            return;
+          }
+
+          UI.showNotification(translation, 'info');
+          sendResponse({ success: true, translation });
+        } catch (error) {
+          sendResponse({ success: false, error: error.message });
+        }
+      })();
+      return true;
     }
 
     if (msg.type === 'SET_QUICK_TRANSLATE') {
@@ -146,6 +234,7 @@ if (!__g.__WEBLANG_CS_INIT) {
         UI.updateTranslationColor();
         TTS.stop();
         Tooltip.disable();
+        notifyBackground('PAGE_TRANSLATION_RESTORED', { url: window.location.href });
         sendResponse({ success: true, message: 'Original text restored' });
       } catch (e) {
         console.error('Restore error:', e);

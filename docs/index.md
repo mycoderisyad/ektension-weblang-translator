@@ -1,6 +1,5 @@
 ---
 layout: default
-title: WebLang Translator
 permalink: /
 ---
 
@@ -16,7 +15,7 @@ WebLang Translator is a Chrome extension for translating web pages with multiple
 
 ## Install
 
-- Chrome Web Store: https://chromewebstore.google.com/detail/fbfbgjgdbgkodojhppbdgcdkjgejgpgj?utm_source=item-share-cb
+- [Chrome Web Store](https://chromewebstore.google.com/detail/fbfbgjgdbgkodojhppbdgcdkjgejgpgj?utm_source=item-share-cb)
 
 ## What It Does
 
@@ -50,6 +49,6 @@ See the privacy policy for details.
 
 ## Links
 
-- Privacy Policy: {{ site.baseurl }}/privacy-policy/
-- Changelog: {{ site.baseurl }}/changelog/
+- [Privacy Policy]({{ site.baseurl }}/privacy-policy/)
+- [Changelog]({{ site.baseurl }}/changelog/)
 

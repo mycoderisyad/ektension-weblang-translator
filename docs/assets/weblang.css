@@ -19,33 +19,6 @@ body {
   line-height: 1.6;
 }
 
-/* ─── Page Header Override ─── */
-.page-header {
-  background-color: var(--header-bg);
-  background-image: none;
-  border-bottom: 2px solid var(--header-border);
-  color: var(--header-text);
-  padding: 3rem 2rem;
-  text-align: center;
-}
-
-.page-header .project-name {
-  color: var(--header-text);
-  text-shadow: none;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  font-size: 2.5rem;
-  margin-bottom: 0.5rem;
-}
-
-.page-header .project-tagline {
-  color: var(--header-text);
-  font-weight: 500;
-  opacity: 0.8;
-  text-shadow: none;
-  font-size: 1.25rem;
-}
-
 /* ─── Navigation (Floating Pill Box) ─── */
 .wl-nav {
   display: flex;

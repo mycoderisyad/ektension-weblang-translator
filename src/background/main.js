@@ -1,18 +1,21 @@
-import { StorageUtils } from '../common/storage.js';
-import { RateLimiter } from '../common/rateLimiter.js';
-import { TranslationHistory, isValidHistoryUrl } from '../common/history.js';
-import { ExportUtils } from './export.js';
-import { UniversalTranslator } from './translator.js';
-import { GeminiAI } from './aiService.js';
-import { DEFAULT_GEMINI_TTS_VOICE, normalizeGeminiTtsVoice } from '../common/geminiTts.js';
-import { isFeatureEnabled } from '../common/featureFlags.js';
-import { RuntimeEvents } from '../common/runtimeEvents.js';
+import { StorageUtils } from "../common/storage.js";
+import { RateLimiter } from "../common/rateLimiter.js";
+import { TranslationHistory, isValidHistoryUrl } from "../common/history.js";
+import { ExportUtils } from "./export.js";
+import { UniversalTranslator } from "./translator.js";
+import { GeminiAI } from "./aiService.js";
+import {
+  DEFAULT_GEMINI_TTS_VOICE,
+  normalizeGeminiTtsVoice,
+} from "../common/geminiTts.js";
+import { isFeatureEnabled } from "../common/featureFlags.js";
+import { RuntimeEvents } from "../common/runtimeEvents.js";
 
 const CONTEXT_MENU_IDS = {
-  translateSelection: 'weblang-translate-selection',
-  translatePage: 'weblang-translate-page'
+  translateSelection: "weblang-translate-selection",
+  translatePage: "weblang-translate-page",
 };
-const KEEPALIVE_ALARM = 'weblang-keepalive';
+const KEEPALIVE_ALARM = "weblang-keepalive";
 const RUNTIME_EVENT_TYPES = new Set(Object.values(RuntimeEvents));
 const autoAppliedTabs = new Map();
 
@@ -37,7 +40,7 @@ async function ensureContentScript(tabId) {
   }
 
   try {
-    const ping = await chrome.tabs.sendMessage(tabId, { type: 'PING' });
+    const ping = await chrome.tabs.sendMessage(tabId, { type: "PING" });
     if (ping?.success) {
       return true;
     }
@@ -48,10 +51,10 @@ async function ensureContentScript(tabId) {
   try {
     await chrome.scripting.executeScript({
       target: { tabId },
-      files: ['content.js']
+      files: ["content.js"],
     });
     await new Promise((resolve) => setTimeout(resolve, 350));
-    const secondPing = await chrome.tabs.sendMessage(tabId, { type: 'PING' });
+    const secondPing = await chrome.tabs.sendMessage(tabId, { type: "PING" });
     return !!secondPing?.success;
   } catch {
     return false;
@@ -61,7 +64,7 @@ async function ensureContentScript(tabId) {
 async function sendMessageToTab(tabId, message) {
   const ready = await ensureContentScript(tabId);
   if (!ready) {
-    return { success: false, error: 'Content script unavailable' };
+    return { success: false, error: "Content script unavailable" };
   }
 
   try {
@@ -77,31 +80,34 @@ function shouldHandleTabUrl(url) {
 
 async function getTranslationPrefs() {
   const prefs = await StorageUtils.get([
-    'sourceLang',
-    'targetLang',
-    'translationMode',
-    'quickTranslateEnabled',
-    'autoTranslateFromHistory'
+    "sourceLang",
+    "targetLang",
+    "translationMode",
+    "quickTranslateEnabled",
+    "autoTranslateFromHistory",
   ]);
 
   return {
-    sourceLang: prefs.sourceLang || 'auto',
-    targetLang: prefs.targetLang || 'id',
-    mode: prefs.translationMode || 'paragraph',
+    sourceLang: prefs.sourceLang || "auto",
+    targetLang: prefs.targetLang || "id",
+    mode: prefs.translationMode || "paragraph",
     quickTranslateEnabled: prefs.quickTranslateEnabled !== false,
-    autoTranslateFromHistory: prefs.autoTranslateFromHistory !== false
+    autoTranslateFromHistory: prefs.autoTranslateFromHistory !== false,
   };
 }
 
 async function withActiveTab(callback) {
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const [tab] = await chrome.tabs.query({
+    active: true,
+    lastFocusedWindow: true,
+  });
   if (!tab?.id) {
-    return { success: false, error: 'No active tab found' };
+    return { success: false, error: "No active tab found" };
   }
   return callback(tab);
 }
 
-async function setBadge(tabId, { text = '', color = '#64748b' } = {}) {
+async function setBadge(tabId, { text = "", color = "#64748b" } = {}) {
   if (!tabId) {
     return;
   }
@@ -113,7 +119,7 @@ async function clearBadge(tabId) {
   if (!tabId) {
     return;
   }
-  await chrome.action.setBadgeText({ tabId, text: '' });
+  await chrome.action.setBadgeText({ tabId, text: "" });
 }
 
 async function startKeepalive() {
@@ -127,29 +133,29 @@ async function stopKeepalive() {
 async function triggerPageTranslation(tab) {
   const prefs = await getTranslationPrefs();
   return sendMessageToTab(tab.id, {
-    type: 'TRANSLATE_PAGE',
+    type: "TRANSLATE_PAGE",
     mode: prefs.mode,
     sourceLang: prefs.sourceLang,
-    targetLang: prefs.targetLang
+    targetLang: prefs.targetLang,
   });
 }
 
 async function triggerHistoryTranslation(tab, entry) {
   return sendMessageToTab(tab.id, {
-    type: 'TRANSLATE_PAGE',
-    mode: entry.mode || 'paragraph',
-    sourceLang: entry.sourceLang || 'auto',
-    targetLang: entry.targetLang || 'id'
+    type: "TRANSLATE_PAGE",
+    mode: entry.mode || "paragraph",
+    sourceLang: entry.sourceLang || "auto",
+    targetLang: entry.targetLang || "id",
   });
 }
 
-async function maybeAutoApplyFromHistory(tabId, url, status, tab) {
-  if (!tabId || status !== 'complete' || !shouldHandleTabUrl(url)) {
+async function maybeAutoApplyFromHistory(tabId, url, status) {
+  if (!tabId || status !== "complete" || !shouldHandleTabUrl(url)) {
     return;
   }
 
-  const prefs = await StorageUtils.get(['homeFeatureFlags']);
-  if (!isFeatureEnabled(prefs.homeFeatureFlags, 'history')) {
+  const prefs = await StorageUtils.get(["homeFeatureFlags"]);
+  if (!isFeatureEnabled(prefs.homeFeatureFlags, "history")) {
     return;
   }
 
@@ -169,11 +175,21 @@ async function maybeAutoApplyFromHistory(tabId, url, status, tab) {
     return;
   }
 
-  if (!tab?.id || tab.url !== url) {
+  // Re-query fresh tab state after all async operations to guard against
+  // race conditions where the tab may have navigated or redirected.
+  let freshTab;
+  try {
+    freshTab = await chrome.tabs.get(tabId);
+  } catch {
+    // Tab was closed or is no longer accessible.
     return;
   }
 
-  const result = await triggerHistoryTranslation(tab, entry);
+  if (!freshTab?.id || freshTab.url !== url) {
+    return;
+  }
+
+  const result = await triggerHistoryTranslation(freshTab, entry);
   if (result?.success) {
     autoAppliedTabs.set(tabId, cacheKey);
   }
@@ -184,8 +200,8 @@ async function toggleQuickTranslate(tab) {
   const nextValue = !prefs.quickTranslateEnabled;
   await StorageUtils.set({ quickTranslateEnabled: nextValue });
   return sendMessageToTab(tab.id, {
-    type: 'SET_QUICK_TRANSLATE',
-    enabled: nextValue
+    type: "SET_QUICK_TRANSLATE",
+    enabled: nextValue,
   });
 }
 
@@ -193,14 +209,14 @@ function createContextMenus() {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: CONTEXT_MENU_IDS.translateSelection,
-      title: 'Translate Selection with WebLang',
-      contexts: ['selection']
+      title: "Translate Selection with WebLang",
+      contexts: ["selection"],
     });
 
     chrome.contextMenus.create({
       id: CONTEXT_MENU_IDS.translatePage,
-      title: 'Translate This Page with WebLang',
-      contexts: ['page']
+      title: "Translate This Page with WebLang",
+      contexts: ["page"],
     });
   });
 }
@@ -214,11 +230,15 @@ chrome.runtime.onStartup.addListener(() => {
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  if (changeInfo.status === 'loading' || changeInfo.url) {
+  if (changeInfo.status === "loading" || changeInfo.url) {
     autoAppliedTabs.delete(tabId);
   }
 
-  maybeAutoApplyFromHistory(tabId, tab.url || changeInfo.url || '', changeInfo.status, tab);
+  maybeAutoApplyFromHistory(
+    tabId,
+    tab.url || changeInfo.url || "",
+    changeInfo.status,
+  );
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
@@ -234,10 +254,10 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 
   if (info.menuItemId === CONTEXT_MENU_IDS.translateSelection) {
     await sendMessageToTab(tab.id, {
-      type: 'TRANSLATE_SELECTION',
-      text: info.selectionText || '',
+      type: "TRANSLATE_SELECTION",
+      text: info.selectionText || "",
       sourceLang: prefs.sourceLang,
-      targetLang: prefs.targetLang
+      targetLang: prefs.targetLang,
     });
     return;
   }
@@ -248,12 +268,12 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 });
 
 chrome.commands.onCommand.addListener(async (command) => {
-  if (command === 'translate-page') {
+  if (command === "translate-page") {
     await withActiveTab(triggerPageTranslation);
     return;
   }
 
-  if (command === 'toggle-quick-translate') {
+  if (command === "toggle-quick-translate") {
     await withActiveTab(toggleQuickTranslate);
   }
 });
@@ -267,13 +287,13 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 function addApiLog(entry) {
   apiLogs.unshift({
     timestamp: new Date().toISOString(),
-    ...entry
+    ...entry,
   });
   if (apiLogs.length > 50) {
     apiLogs.length = 50;
   }
   broadcastRuntimeEvent(RuntimeEvents.API_LOG_UPDATED, {
-    currentApi: apiLogs[0]?.provider || 'None'
+    currentApi: apiLogs[0]?.provider || "None",
   });
 }
 
@@ -287,7 +307,7 @@ function addApiLog(entry) {
  */
 async function handleAiRequest(type, text, targetLang, geminiKey, geminiModel) {
   if (!geminiKey) {
-    return { success: false, error: 'Gemini API key not configured' };
+    return { success: false, error: "Gemini API key not configured" };
   }
 
   const methodMap = {
@@ -303,7 +323,7 @@ async function handleAiRequest(type, text, targetLang, geminiKey, geminiModel) {
 
   const result = await method(text, geminiKey, targetLang, geminiModel);
 
-  addApiLog({ type, provider: 'gemini', success: !!result, targetLang });
+  addApiLog({ type, provider: "gemini", success: !!result, targetLang });
 
   if (result) {
     return { success: true, result };
@@ -319,122 +339,152 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     try {
       // Rate limiting applies only to translation requests
-      if ((message.type === 'TRANSLATE_TEXT' || message.type === 'TRANSLATE_BATCH') && RateLimiter.isLimited()) {
-        sendResponse({ success: false, error: 'Rate limited. Please try again shortly.' });
+      if (
+        (message.type === "TRANSLATE_TEXT" ||
+          message.type === "TRANSLATE_BATCH") &&
+        RateLimiter.isLimited()
+      ) {
+        sendResponse({
+          success: false,
+          error: "Rate limited. Please try again shortly.",
+        });
         return;
       }
 
       const apiKeys = await StorageUtils.get([
-        'googleKey',
-        'azureKey',
-        'geminiKey',
-        'enableAiService',
-        'enableGeminiTts',
-        'geminiModel',
-        'geminiTtsVoice',
-        'provider',
-        'rateLimit',
-        'useFreeMode',
-        'homeFeatureFlags'
+        "googleKey",
+        "azureKey",
+        "geminiKey",
+        "enableAiService",
+        "enableGeminiTts",
+        "geminiModel",
+        "geminiTtsVoice",
+        "provider",
+        "rateLimit",
+        "useFreeMode",
+        "homeFeatureFlags",
       ]);
-      const provider = apiKeys.provider || 'google';
+      const provider = apiKeys.provider || "google";
 
       // ----- API test -----
-      if (message.action === 'testAPI') {
+      if (message.action === "testAPI") {
         const result = await UniversalTranslator.translate({
-          text: 'Hello world',
-          from: 'en',
-          to: 'id',
+          text: "Hello world",
+          from: "en",
+          to: "id",
           provider,
           apiKeys,
-          useFreeMode: false
+          useFreeMode: false,
         });
-        if (result?.text && result.text !== 'Hello world') {
+        if (result?.text && result.text !== "Hello world") {
           sendResponse({ success: true, result: result.text });
         } else {
-          sendResponse({ success: false, error: 'API returned empty or unchanged result' });
+          sendResponse({
+            success: false,
+            error: "API returned empty or unchanged result",
+          });
         }
         return;
       }
 
       // ----- Single text translation -----
-      if (message.type === 'TRANSLATE_TEXT') {
+      if (message.type === "TRANSLATE_TEXT") {
         const t = await UniversalTranslator.translate({
           text: message.text,
           from: message.from,
           to: message.to,
           provider,
           apiKeys,
-          useFreeMode: apiKeys.useFreeMode !== false
+          useFreeMode: apiKeys.useFreeMode !== false,
         });
         if (t?.text) {
-          addApiLog({ type: 'TRANSLATE_TEXT', provider, success: true, from: message.from, to: message.to });
-          sendResponse({ success: true, translation: t.text, detectedLang: t.detectedLang });
+          addApiLog({
+            type: "TRANSLATE_TEXT",
+            provider,
+            success: true,
+            from: message.from,
+            to: message.to,
+          });
+          sendResponse({
+            success: true,
+            translation: t.text,
+            detectedLang: t.detectedLang,
+          });
         } else {
-          addApiLog({ type: 'TRANSLATE_TEXT', provider, success: false, from: message.from, to: message.to });
-          sendResponse({ success: false, error: 'Translation failed', translation: message.text });
+          addApiLog({
+            type: "TRANSLATE_TEXT",
+            provider,
+            success: false,
+            from: message.from,
+            to: message.to,
+          });
+          sendResponse({
+            success: false,
+            error: "Translation failed",
+            translation: message.text,
+          });
         }
         return;
       }
 
-      if (message.type === 'PAGE_TRANSLATION_STARTED') {
+      if (message.type === "PAGE_TRANSLATION_STARTED") {
         const tabId = sender?.tab?.id;
         await startKeepalive();
-        await setBadge(tabId, { text: '...', color: '#f59e0b' });
+        await setBadge(tabId, { text: "...", color: "#f59e0b" });
         broadcastRuntimeEvent(RuntimeEvents.PAGE_TRANSLATION_STARTED, {
           tabId,
-          url: message.url || sender?.tab?.url || ''
+          url: message.url || sender?.tab?.url || "",
         });
         sendResponse({ success: true });
         return;
       }
 
-      if (message.type === 'PAGE_TRANSLATION_FINISHED') {
+      if (message.type === "PAGE_TRANSLATION_FINISHED") {
         const tabId = sender?.tab?.id;
         await stopKeepalive();
 
         if (message.success) {
-          await setBadge(tabId, { text: 'OK', color: '#16a34a' });
+          await setBadge(tabId, { text: "OK", color: "#16a34a" });
           await TranslationHistory.addEntry({
-            url: message.url || sender?.tab?.url || '',
-            title: message.title || sender?.tab?.title || '',
-            sourceLang: message.sourceLang || 'auto',
-            targetLang: message.targetLang || 'id',
-            mode: message.mode || 'paragraph',
+            url: message.url || sender?.tab?.url || "",
+            title: message.title || sender?.tab?.title || "",
+            sourceLang: message.sourceLang || "auto",
+            targetLang: message.targetLang || "id",
+            mode: message.mode || "paragraph",
             timestamp: new Date().toISOString(),
-            wordCount: message.wordCount || 0
+            wordCount: message.wordCount || 0,
           });
           broadcastRuntimeEvent(RuntimeEvents.HISTORY_UPDATED, { tabId });
           setTimeout(() => {
             clearBadge(tabId);
           }, 5000);
         } else {
-          await setBadge(tabId, { text: 'ERR', color: '#dc2626' });
+          await setBadge(tabId, { text: "ERR", color: "#dc2626" });
         }
 
         broadcastRuntimeEvent(RuntimeEvents.PAGE_TRANSLATION_FINISHED, {
           tabId,
           success: !!message.success,
-          error: message.error || ''
+          error: message.error || "",
         });
 
         sendResponse({ success: true });
         return;
       }
 
-      if (message.type === 'PAGE_TRANSLATION_RESTORED') {
+      if (message.type === "PAGE_TRANSLATION_RESTORED") {
         await stopKeepalive();
         await clearBadge(sender?.tab?.id);
         broadcastRuntimeEvent(RuntimeEvents.PAGE_TRANSLATION_RESTORED, {
-          tabId: sender?.tab?.id || null
+          tabId: sender?.tab?.id || null,
         });
         sendResponse({ success: true });
         return;
       }
 
       // ----- Batch translation -----
-      if (message.type === 'TRANSLATE_BATCH') {
-        const SEPARATOR = '\n\u200B\n';
+      if (message.type === "TRANSLATE_BATCH") {
+        const SEPARATOR = "\n\u200B\n";
         const texts = message.text.split(SEPARATOR);
         const results = await UniversalTranslator.translateBatch({
           texts,
@@ -442,68 +492,109 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           to: message.to,
           provider,
           apiKeys,
-          useFreeMode: apiKeys.useFreeMode !== false
+          useFreeMode: apiKeys.useFreeMode !== false,
         });
         if (results?.length > 0) {
-          addApiLog({ type: 'TRANSLATE_BATCH', provider, success: true, from: message.from, to: message.to, count: texts.length });
-          sendResponse({ success: true, translations: results.join(SEPARATOR), detectedLang: 'auto', count: texts.length });
+          addApiLog({
+            type: "TRANSLATE_BATCH",
+            provider,
+            success: true,
+            from: message.from,
+            to: message.to,
+            count: texts.length,
+          });
+          sendResponse({
+            success: true,
+            translations: results.join(SEPARATOR),
+            detectedLang: "auto",
+            count: texts.length,
+          });
         } else {
-          addApiLog({ type: 'TRANSLATE_BATCH', provider, success: false, from: message.from, to: message.to, count: texts.length });
-          sendResponse({ success: false, error: 'Batch translation failed', translations: message.text });
+          addApiLog({
+            type: "TRANSLATE_BATCH",
+            provider,
+            success: false,
+            from: message.from,
+            to: message.to,
+            count: texts.length,
+          });
+          sendResponse({
+            success: false,
+            error: "Batch translation failed",
+            translations: message.text,
+          });
         }
         return;
       }
 
       // ----- AI Analysis (Summarize / Analyze / Keywords) -----
-      if (message.type === 'AI_SUMMARIZE' || message.type === 'AI_ANALYZE' || message.type === 'AI_KEYWORDS') {
-        if (!isFeatureEnabled(apiKeys.homeFeatureFlags, 'aiAnalysis')) {
-          sendResponse({ success: false, error: 'AI Analysis is disabled in settings' });
+      if (
+        message.type === "AI_SUMMARIZE" ||
+        message.type === "AI_ANALYZE" ||
+        message.type === "AI_KEYWORDS"
+      ) {
+        if (!isFeatureEnabled(apiKeys.homeFeatureFlags, "aiAnalysis")) {
+          sendResponse({
+            success: false,
+            error: "AI Analysis is disabled in settings",
+          });
           return;
         }
 
         if (apiKeys.enableAiService === false) {
-          sendResponse({ success: false, error: 'AI service is disabled in settings' });
+          sendResponse({
+            success: false,
+            error: "AI service is disabled in settings",
+          });
           return;
         }
 
         const response = await handleAiRequest(
           message.type,
           message.text,
-          message.targetLang || 'id',
+          message.targetLang || "id",
           apiKeys.geminiKey,
-          apiKeys.geminiModel
+          apiKeys.geminiModel,
         );
         sendResponse(response);
         return;
       }
 
-      if (message.type === 'GENERATE_TTS') {
+      if (message.type === "GENERATE_TTS") {
         if (!apiKeys.geminiKey) {
-          sendResponse({ success: false, error: 'Gemini API key not configured' });
+          sendResponse({
+            success: false,
+            error: "Gemini API key not configured",
+          });
           return;
         }
 
         if (apiKeys.enableGeminiTts === false) {
-          sendResponse({ success: false, error: 'Gemini TTS is disabled in settings' });
+          sendResponse({
+            success: false,
+            error: "Gemini TTS is disabled in settings",
+          });
           return;
         }
 
         const result = await GeminiAI.generateSpeech(
           message.text,
           apiKeys.geminiKey,
-          message.lang || 'en',
-          normalizeGeminiTtsVoice(apiKeys.geminiTtsVoice || DEFAULT_GEMINI_TTS_VOICE)
+          message.lang || "en",
+          normalizeGeminiTtsVoice(
+            apiKeys.geminiTtsVoice || DEFAULT_GEMINI_TTS_VOICE,
+          ),
         );
 
         addApiLog({
-          type: 'GENERATE_TTS',
-          provider: 'gemini',
+          type: "GENERATE_TTS",
+          provider: "gemini",
           success: !!result,
-          targetLang: message.lang || 'en'
+          targetLang: message.lang || "en",
         });
 
         if (!result) {
-          sendResponse({ success: false, error: 'Gemini TTS failed' });
+          sendResponse({ success: false, error: "Gemini TTS failed" });
           return;
         }
 
@@ -512,19 +603,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       // ----- CSS injection for AI popup -----
-      if (message.type === 'INJECT_CONTENT_CSS') {
-        const ALLOWED_CSS_FILES = ['styles/content/aiPopup.css'];
+      if (message.type === "INJECT_CONTENT_CSS") {
+        const ALLOWED_CSS_FILES = ["styles/content/aiPopup.css"];
         const tabId = sender?.tab?.id;
         if (!tabId || !message.file) {
-          sendResponse({ success: false, error: 'Missing tabId or file' });
+          sendResponse({ success: false, error: "Missing tabId or file" });
           return;
         }
         if (!ALLOWED_CSS_FILES.includes(message.file)) {
-          sendResponse({ success: false, error: 'CSS file not permitted' });
+          sendResponse({ success: false, error: "CSS file not permitted" });
           return;
         }
         try {
-          await chrome.scripting.insertCSS({ target: { tabId }, files: [message.file] });
+          await chrome.scripting.insertCSS({
+            target: { tabId },
+            files: [message.file],
+          });
           sendResponse({ success: true });
         } catch (e) {
           sendResponse({ success: false, error: e.message });
@@ -533,21 +627,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       // ----- API logs -----
-      if (message.type === 'GET_API_LOGS') {
+      if (message.type === "GET_API_LOGS") {
         sendResponse({
           success: true,
           logs: apiLogs.slice(0, 10),
-          currentApi: apiLogs[0]?.provider || 'None',
+          currentApi: apiLogs[0]?.provider || "None",
           details: apiLogs[0]
-            ? `${apiLogs[0].type} (${apiLogs[0].success ? 'success' : 'failed'})`
-            : 'No API request yet'
+            ? `${apiLogs[0].type} (${apiLogs[0].success ? "success" : "failed"})`
+            : "No API request yet",
         });
         return;
       }
 
-      if (message.type === 'GET_TRANSLATION_HISTORY') {
-        if (!isFeatureEnabled(apiKeys.homeFeatureFlags, 'history')) {
-          sendResponse({ success: false, error: 'History is disabled in settings', entries: [] });
+      if (message.type === "GET_TRANSLATION_HISTORY") {
+        if (!isFeatureEnabled(apiKeys.homeFeatureFlags, "history")) {
+          sendResponse({
+            success: false,
+            error: "History is disabled in settings",
+            entries: [],
+          });
           return;
         }
 
@@ -556,9 +654,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
 
-      if (message.type === 'CLEAR_TRANSLATION_HISTORY') {
-        if (!isFeatureEnabled(apiKeys.homeFeatureFlags, 'history')) {
-          sendResponse({ success: false, error: 'History is disabled in settings' });
+      if (message.type === "CLEAR_TRANSLATION_HISTORY") {
+        if (!isFeatureEnabled(apiKeys.homeFeatureFlags, "history")) {
+          sendResponse({
+            success: false,
+            error: "History is disabled in settings",
+          });
           return;
         }
 
@@ -568,14 +669,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
 
-      if (message.type === 'OPEN_HISTORY_URL') {
-        if (!isFeatureEnabled(apiKeys.homeFeatureFlags, 'history')) {
-          sendResponse({ success: false, error: 'History is disabled in settings' });
+      if (message.type === "OPEN_HISTORY_URL") {
+        if (!isFeatureEnabled(apiKeys.homeFeatureFlags, "history")) {
+          sendResponse({
+            success: false,
+            error: "History is disabled in settings",
+          });
           return;
         }
 
         if (!isValidHistoryUrl(message.url)) {
-          sendResponse({ success: false, error: 'Invalid history URL' });
+          sendResponse({ success: false, error: "Invalid history URL" });
           return;
         }
 
@@ -585,48 +689,57 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       // ----- Export handlers -----
-      if (message.type === 'EXPORT_AI_PDF') {
-        if (!isFeatureEnabled(apiKeys.homeFeatureFlags, 'export')) {
-          sendResponse({ success: false, error: 'Export is disabled in settings' });
+      if (message.type === "EXPORT_AI_PDF") {
+        if (!isFeatureEnabled(apiKeys.homeFeatureFlags, "export")) {
+          sendResponse({
+            success: false,
+            error: "Export is disabled in settings",
+          });
           return;
         }
 
         try {
           const ok = await ExportUtils.doExport({
-            fileType: 'pdf',
+            fileType: "pdf",
             content: message.content,
             filename: `weblang-ai-result-${Date.now()}`,
-            title: message.title || 'WebLang AI Result',
-            url: message.url || ''
+            title: message.title || "WebLang AI Result",
+            url: message.url || "",
           });
           sendResponse({ success: ok });
         } catch (e) {
-          console.error('AI PDF export error:', e);
+          console.error("AI PDF export error:", e);
           sendResponse({ success: false, error: e.message });
         }
         return;
       }
 
-      if (message.type === 'EXPORT_CONTENT') {
-        if (!isFeatureEnabled(apiKeys.homeFeatureFlags, 'export')) {
-          sendResponse({ success: false, error: 'Export is disabled in settings' });
+      if (message.type === "EXPORT_CONTENT") {
+        if (!isFeatureEnabled(apiKeys.homeFeatureFlags, "export")) {
+          sendResponse({
+            success: false,
+            error: "Export is disabled in settings",
+          });
           return;
         }
 
         const ok = await ExportUtils.doExport({
           fileType: message.fileType,
           content: message.content,
-          filename: 'ai-analysis-result',
-          title: message.title || 'AI Result',
-          url: message.url || ''
+          filename: "ai-analysis-result",
+          title: message.title || "AI Result",
+          url: message.url || "",
         });
         sendResponse({ success: ok });
         return;
       }
 
-      if (message.type === 'EXPORT_TRANSLATION') {
-        if (!isFeatureEnabled(apiKeys.homeFeatureFlags, 'export')) {
-          sendResponse({ success: false, error: 'Export is disabled in settings' });
+      if (message.type === "EXPORT_TRANSLATION") {
+        if (!isFeatureEnabled(apiKeys.homeFeatureFlags, "export")) {
+          sendResponse({
+            success: false,
+            error: "Export is disabled in settings",
+          });
           return;
         }
 
@@ -634,16 +747,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const ok = await ExportUtils.exportTranslation(message);
           sendResponse({ success: ok });
         } catch (e) {
-          console.error('Export translation error:', e);
-          sendResponse({ success: false, error: e.message || 'Export failed' });
+          console.error("Export translation error:", e);
+          sendResponse({ success: false, error: e.message || "Export failed" });
         }
         return;
       }
 
-      sendResponse({ success: false, error: 'Unknown request type.' });
+      sendResponse({ success: false, error: "Unknown request type." });
     } catch (e) {
-      console.error('Background script error:', e);
-      sendResponse({ success: false, error: 'Internal error: ' + e.message });
+      console.error("Background script error:", e);
+      sendResponse({ success: false, error: "Internal error: " + e.message });
     }
   })();
   return true;

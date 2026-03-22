@@ -14,7 +14,7 @@ permalink: /changelog/
 
 This page lists user-facing updates for WebLang Translator. Versions refer to the extension package version.
 
-## 1.2.6
+## 1.2.7
 
 - Added optional Auto Translate from History (exact URL match)
 - Added home feature toggles to show or hide AI, History, and Export sections

@@ -110,4 +110,8 @@ Chrome extension for translating web pages with multiple providers, AI analysis 
 
 The published privacy policy is available here:
 
-[Privacy Policy](https://mycoderisyad.github.io/ektension-weblang-translator/)
+[Landing Page](https://mycoderisyad.github.io/ektension-weblang-translator/)
+
+[Privacy Policy](https://mycoderisyad.github.io/ektension-weblang-translator/privacy-policy/)
+
+[Changelog](https://mycoderisyad.github.io/ektension-weblang-translator/changelog/)

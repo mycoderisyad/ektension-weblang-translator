@@ -1,0 +1,22 @@
+:root {
+  --wl-nav-border: rgba(0, 0, 0, 0.14);
+}
+
+.wl-nav {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 10px 0 18px;
+  margin: 0 0 14px;
+  border-bottom: 1px solid var(--wl-nav-border);
+}
+
+.wl-nav a {
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.wl-nav a:hover {
+  text-decoration: underline;
+}
+

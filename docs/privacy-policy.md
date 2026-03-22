@@ -1,8 +1,14 @@
 ---
 layout: default
 title: Privacy Policy
-permalink: /
+permalink: /privacy-policy/
 ---
+
+<nav class="wl-nav">
+  <a href="{{ site.baseurl }}/">Home</a>
+  <a href="{{ site.baseurl }}/changelog/">Changelog</a>
+  <a href="{{ site.baseurl }}/privacy-policy/">Privacy Policy</a>
+</nav>
 
 # Privacy Policy for WebLang Translator
 

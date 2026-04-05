@@ -1,19 +1,29 @@
 import { StorageUtils } from '../../common/storage.js';
 import { RuntimeEvents } from '../../common/runtimeEvents.js';
 
-function updateTranslateButton(isTranslating) {
+function updateTranslateButton(state = 'idle') {
   const button = document.getElementById('translateBtn');
-  if (!button) return;
+  if (!button) {
+    return;
+  }
 
-  if (isTranslating) {
-    button.textContent = 'Translating...';
+  button.classList.remove('translating', 'stopping');
+
+  if (state === 'translating') {
+    button.textContent = 'Stop';
     button.classList.add('translating');
+    button.disabled = false;
+    return;
+  }
+
+  if (state === 'stopping') {
+    button.textContent = 'Stopping...';
+    button.classList.add('translating', 'stopping');
     button.disabled = true;
     return;
   }
 
   button.textContent = 'Translate';
-  button.classList.remove('translating');
   button.disabled = false;
 }
 
@@ -27,33 +37,53 @@ function setControlsDisabled(disabled) {
 }
 
 export function createTranslateController({ sendToContent, ensureContentScript, setStatus }) {
+  let translateState = 'idle';
+  let statusPollTimer = null;
+
+  function applyUiState(nextState) {
+    translateState = nextState;
+    updateTranslateButton(nextState);
+    setControlsDisabled(nextState !== 'idle');
+  }
+
   async function checkTranslationStatus() {
     try {
       const ready = await ensureContentScript();
       if (!ready) {
-        updateTranslateButton(false);
-        setControlsDisabled(false);
+        applyUiState('idle');
         return;
       }
 
       const response = await sendToContent({ action: 'getTranslationStatus' }, 1500);
       const isTranslating = !!response?.isTranslating;
-      updateTranslateButton(isTranslating);
-      setControlsDisabled(isTranslating);
+      const progressMessage = response?.data?.progress?.message || '';
+      const isStopping =
+        response?.state === 'stopping' ||
+        (isTranslating && /^Stopping/i.test(progressMessage));
 
-      if (isTranslating) {
-        const progress = response?.data?.progress || {};
-        if (progress.message) {
-          setStatus(progress.message);
-        }
+      applyUiState(isStopping ? 'stopping' : isTranslating ? 'translating' : 'idle');
+
+      if (progressMessage) {
+        setStatus(progressMessage);
       }
     } catch {
-      updateTranslateButton(false);
-      setControlsDisabled(false);
+      applyUiState('idle');
     }
   }
 
-  async function onTranslateClick() {
+  async function stopTranslation() {
+    applyUiState('stopping');
+    setStatus('Stopping translation...');
+
+    const response = await sendToContent({ type: 'STOP_TRANSLATION' });
+    if (!response?.success) {
+      applyUiState('idle');
+      setStatus('Failed to stop translation');
+      setTimeout(() => setStatus(''), 2500);
+    }
+  }
+
+  async function startTranslation() {
     const ready = await ensureContentScript();
     if (!ready) {
       setStatus('This page cannot be translated right now');
@@ -63,6 +93,7 @@ export function createTranslateController({ sendToContent, ensureContentScript, 
 
     const status = await sendToContent({ type: 'GET_TRANSLATION_STATUS' });
     if (status?.isTranslating) {
+      await stopTranslation();
       return;
     }
 
@@ -72,22 +103,50 @@ export function createTranslateController({ sendToContent, ensureContentScript, 
 
     await StorageUtils.set({ sourceLang, targetLang, translationMode: mode });
 
-    updateTranslateButton(true);
-    setControlsDisabled(true);
+    applyUiState('translating');
     setStatus('Starting translation...');
 
-    const result = await sendToContent({ type: 'TRANSLATE_PAGE', mode, sourceLang, targetLang });
+    const result = await sendToContent({
+      type: 'TRANSLATE_PAGE',
+      mode,
+      sourceLang,
+      targetLang,
+    }, mode === 'fullpage' ? 20000 : 15000);
 
-    updateTranslateButton(false);
-    setControlsDisabled(false);
+    if (result?.success && result?.keepAlive) {
+      applyUiState('translating');
+      setStatus('Translation active. Click Stop to stop.');
+      return;
+    }
+
+    applyUiState('idle');
     if (result?.success) {
       setStatus('Translation complete!');
       setTimeout(() => setStatus(''), 2000);
       return;
     }
 
+    if (result?.stopped) {
+      setStatus('Translation stopped');
+      setTimeout(() => setStatus(''), 1800);
+      return;
+    }
+
     setStatus('Translation failed: ' + (result?.error || 'Unknown error'));
     setTimeout(() => setStatus(''), 3000);
+  }
+
+  async function onTranslateClick() {
+    if (translateState === 'translating') {
+      await stopTranslation();
+      return;
+    }
+
+    if (translateState === 'stopping') {
+      return;
+    }
+
+    await startTranslation();
   }
 
   async function restoreOriginal() {
@@ -114,19 +173,21 @@ export function createTranslateController({ sendToContent, ensureContentScript, 
     document.getElementById('cleanupBtn')?.addEventListener('click', restoreOriginal);
 
     checkTranslationStatus();
+    statusPollTimer = setInterval(checkTranslationStatus, 1200);
     chrome.runtime.onMessage.addListener((message) => {
       if (message?.type === RuntimeEvents.PAGE_TRANSLATION_STARTED) {
-        updateTranslateButton(true);
-        setControlsDisabled(true);
+        applyUiState('translating');
         setStatus('Starting translation...');
       }
 
       if (message?.type === RuntimeEvents.PAGE_TRANSLATION_FINISHED) {
-        updateTranslateButton(false);
-        setControlsDisabled(false);
+        applyUiState('idle');
         if (message.success) {
           setStatus('Translation complete!');
           setTimeout(() => setStatus(''), 2000);
+        } else if (message.stopped) {
+          setStatus('Translation stopped');
+          setTimeout(() => setStatus(''), 1800);
         } else if (message.error) {
           setStatus('Translation failed: ' + message.error);
           setTimeout(() => setStatus(''), 3000);
@@ -134,8 +195,7 @@ export function createTranslateController({ sendToContent, ensureContentScript, 
       }
 
       if (message?.type === RuntimeEvents.PAGE_TRANSLATION_RESTORED) {
-        updateTranslateButton(false);
-        setControlsDisabled(false);
+        applyUiState('idle');
         setStatus('');
       }
     });

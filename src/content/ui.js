@@ -140,25 +140,14 @@ export const UI = (() => {
   }
 
   function showProgress(current, total, message = 'Translating') {
-    if (progressElement) progressElement.remove();
-    if (current >= total) { progressElement?.remove(); progressElement = null; return; }
-    progressElement = document.createElement('div');
-    progressElement.id = 'weblang-progress';
-    progressElement.style.cssText = `position:fixed;top:20px;right:20px;background:#111827;color:#e5e7eb;padding:14px 20px;border-radius:12px;box-shadow:0 10px 25px rgba(0,0,0,.5);z-index:2147483647;display:flex;gap:12px;`;
-    const percentage = Math.round((current / total) * 100);
-    const safeMessage = escapeHtml(message);
-    const safeCount = `${Number(current)}/${Number(total)} (${percentage}%)`;
-    progressElement.innerHTML = `
-      <div style="width:24px;height:24px;border:3px solid #374151;border-top-color:#9ca3af;border-radius:50%;animation:spin 1s linear infinite"></div>
-      <div><div style="font-weight:600">${safeMessage}</div><div style="font-size:12px;opacity:.9">${safeCount}</div></div>
-      <div style="width:100px;height:4px;background:#1f2937;border-radius:2px;overflow:hidden"><div style="width:${percentage}%;height:100%;background:#9ca3af"></div></div>`;
-    if (!document.getElementById('weblang-animations')) {
-      const style = document.createElement('style');
-      style.id = 'weblang-animations';
-      style.textContent = `@keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}`;
-      document.head.appendChild(style);
+    if (progressElement) {
+      progressElement.remove();
+      progressElement = null;
     }
-    document.body.appendChild(progressElement);
+
+    if (current >= total || !message) {
+      return;
+    }
   }
 
   function showNotification(message, type = 'info') {

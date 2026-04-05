@@ -37,6 +37,7 @@ export function initQuickTranslate() {
   let popupEl = null;
   let selectionTimeout = null;
   let suppressMouseUpUntil = 0;
+  let popupPinnedToAnchor = true;
 
   function removeUI() {
     // Remove any existing quick translate popup
@@ -51,7 +52,75 @@ export function initQuickTranslate() {
     }
   }
 
-  function createPopup(x, y, text, theme = 'default') {
+  function getSelectionAnchor(mouseEvent) {
+    try {
+      const selection = window.getSelection();
+      if (selection?.rangeCount) {
+        const range = selection.getRangeAt(0);
+        const rects = Array.from(range.getClientRects()).filter(
+          (rect) => rect.width > 0 || rect.height > 0
+        );
+        const targetRect = rects[rects.length - 1] || range.getBoundingClientRect();
+        if (targetRect && (targetRect.width > 0 || targetRect.height > 0)) {
+          const midX = targetRect.left + targetRect.width / 2;
+          return {
+            left: targetRect.left,
+            right: targetRect.right,
+            top: targetRect.top,
+            bottom: targetRect.bottom,
+            midX,
+          };
+        }
+      }
+    } catch {
+      // Fallback to pointer position.
+    }
+
+    const clientX = mouseEvent?.clientX ?? mouseEvent?.pageX ?? window.innerWidth / 2;
+    const clientY = mouseEvent?.clientY ?? mouseEvent?.pageY ?? window.innerHeight / 2;
+    return {
+      left: clientX,
+      right: clientX,
+      top: clientY,
+      bottom: clientY,
+      midX: clientX,
+    };
+  }
+
+  function positionPopupNearAnchor(element, anchor) {
+    if (!element || !anchor) {
+      return;
+    }
+
+    const rect = element.getBoundingClientRect();
+    const gap = 10;
+    const maxLeft = Math.max(10, window.innerWidth - rect.width - 10);
+    const maxTop = Math.max(10, window.innerHeight - rect.height - 10);
+
+    let left = (anchor.midX ?? anchor.left) - rect.width / 2;
+    let top = anchor.bottom + gap;
+
+    if (top + rect.height > window.innerHeight - 10) {
+      top = anchor.top - rect.height - gap;
+    }
+
+    if (top < 10) {
+      top = Math.min(maxTop, Math.max(10, anchor.bottom + gap));
+    }
+
+    if (left < 10) {
+      left = 10;
+    } else if (left > maxLeft) {
+      left = maxLeft;
+    }
+
+    element.style.left = `${left}px`;
+    element.style.top = `${Math.min(maxTop, Math.max(10, top))}px`;
+    element.style.visibility = 'visible';
+    element.style.opacity = '1';
+  }
+
+  function createPopup(text, theme = 'default') {
     const { color, bg, border } = (function getScheme(c){
       const s = {
         default: { color: '#2C3E50', bg: '#DCD7C9', border: '#BDB7AA' },
@@ -66,28 +135,21 @@ export function initQuickTranslate() {
     const wrapper = document.createElement('div');
     wrapper.className = 'weblang-quick-popup';
     wrapper.setAttribute('data-weblang-quick', 'true'); // Unique identifier
-    
-    // Better positioning - ensure popup stays in viewport
-    const maxX = window.innerWidth - 450; // popup max width + margin
-    const maxY = window.innerHeight - 200; // popup estimated height + margin
-    const finalX = Math.min(Math.max(10, x), maxX);
-    const finalY = Math.min(Math.max(10, y + 10), maxY);
-    
+
     wrapper.style.cssText = `
       position:fixed !important;
-      top:${finalY}px !important;
-      left:${finalX}px !important;
+      top:12px !important;
+      left:12px !important;
       z-index:2147483647 !important;
       background:${bg} !important;
       color:${color} !important;
       padding:0 !important;
       border-radius:12px !important;
       box-shadow:0 20px 40px rgba(0,0,0,0.6) !important;
-      width:min(360px, calc(100vw - 20px)) !important;
-      min-width:280px !important;
-      min-height:168px !important;
-      max-width:min(720px, calc(100vw - 20px)) !important;
-      max-height:calc(100vh - 20px) !important;
+      width:min(340px, calc(100vw - 20px)) !important;
+      min-width:240px !important;
+      max-width:min(420px, calc(100vw - 20px)) !important;
+      max-height:min(50vh, 420px) !important;
       font-size:14px !important;
       line-height:1.6 !important;
       border:2px dashed ${border} !important;
@@ -97,8 +159,8 @@ export function initQuickTranslate() {
       overflow:hidden !important;
       display:flex !important;
       flex-direction:column !important;
-      visibility:visible !important;
-      opacity:1 !important;
+      visibility:hidden !important;
+      opacity:0 !important;
     `;
     
     wrapper.innerHTML = `
@@ -109,7 +171,7 @@ export function initQuickTranslate() {
         </button>
       </div>
       <div style="padding:14px;display:flex;flex:1 1 auto;flex-direction:column;min-height:0">
-        <div class="weblang-quick-content" style="white-space:pre-wrap;word-break:break-word;margin-bottom:12px;color:${color};font-size:14px;line-height:1.5;flex:1 1 auto;min-height:56px;overflow:auto;padding-right:4px">${text}</div>
+        <div class="weblang-quick-content" style="white-space:pre-wrap;word-break:break-word;margin-bottom:12px;color:${color};font-size:14px;line-height:1.5;flex:1 1 auto;overflow:auto;padding-right:4px;max-height:min(34vh, 280px)">${text}</div>
         <div style="display:flex;gap:8px;justify-content:flex-end;align-items:center;flex:0 0 auto">
           <button data-action="speak" title="Text-to-Speech" style="background:none;color:${color};border:none;padding:4px;border-radius:4px;cursor:pointer;display:flex;align-items:center;opacity:0.8">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
@@ -271,6 +333,8 @@ export function initQuickTranslate() {
       const prefs = await UI.getUserPreferences().catch(() => ({ sourceLang: 'auto', targetLang: 'id' }));
       let sourceLang = prefs.sourceLang || 'auto';
       let targetLang = prefs.targetLang || 'id';
+      const anchor = getSelectionAnchor(e);
+      popupPinnedToAnchor = true;
 
       // Handle auto detection properly like the working version
       if (sourceLang === 'auto') {
@@ -308,8 +372,9 @@ export function initQuickTranslate() {
 
       // Show popup with "Translating..." immediately
       const theme = prefs?.translationColor || 'default';
-      popupEl = createPopup(e.pageX, e.pageY, getLoadingMarkup(UI.getColorScheme(theme).color), theme);
+      popupEl = createPopup(getLoadingMarkup(UI.getColorScheme(theme).color), theme);
       document.body.appendChild(popupEl);
+      positionPopupNearAnchor(popupEl, anchor);
 
       // Make popup draggable
       const header = popupEl.querySelector('.weblang-quick-header');
@@ -325,6 +390,7 @@ export function initQuickTranslate() {
         popupEl.style.top  = `${Math.max(10, Math.min(oy + dy, maxY))}px`;
       };
       header.addEventListener('mousedown', (ev)=>{
+        popupPinnedToAnchor = false;
         drag = true;
         sx = ev.clientX; sy = ev.clientY;
         const rect = popupEl.getBoundingClientRect();
@@ -348,6 +414,10 @@ export function initQuickTranslate() {
         contentNode.textContent = translation;
       } else {
         contentNode.textContent = 'Translation failed. Please try again.';
+      }
+
+      if (popupPinnedToAnchor) {
+        positionPopupNearAnchor(popupEl, anchor);
       }
 
       // Add click handlers for popup actions

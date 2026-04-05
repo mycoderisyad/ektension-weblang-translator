@@ -19,6 +19,15 @@ body {
   line-height: 1.6;
 }
 
+/* Hide the Cayman hero header and repo button */
+.page-header {
+  display: none;
+}
+
+.main-content {
+  padding-top: 2rem;
+}
+
 /* ─── Navigation (Floating Pill Box) ─── */
 .wl-nav {
   display: flex;
@@ -28,7 +37,7 @@ body {
   background: #ffffff;
   border: 2px solid var(--border-color);
   border-radius: 12px;
-  margin: -4rem auto 2rem;
+  margin: 0 auto 2rem;
   max-width: fit-content;
   box-shadow: 4px 4px 0 var(--border-color);
   position: relative;

@@ -157,6 +157,6 @@ This privacy policy may be updated from time to time. The latest revision date w
 
 ## Contact
 
-If you have questions about this privacy policy, please open an issue in the repository:
+If you have questions about this privacy policy, contact me : 
 
-https://github.com/mycoderisyad/ektension-weblang-translator/issues
+myacodeservice@gmail.com

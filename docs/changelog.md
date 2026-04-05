@@ -14,7 +14,7 @@ permalink: /changelog/
 
 This page lists user-facing updates for WebLang Translator. Versions refer to the extension package version.
 
-## 2.1.3
+## 2.1.4
 
 - Reduced package size by optimizing bundled icon assets
 - Improved full-page translation with progressive viewport-first processing for long pages

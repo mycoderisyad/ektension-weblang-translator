@@ -458,6 +458,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           setTimeout(() => {
             clearBadge(tabId);
           }, 5000);
+        } else if (message.stopped) {
+          await clearBadge(tabId);
         } else {
           await setBadge(tabId, { text: "ERR", color: "#dc2626" });
         }
@@ -465,6 +467,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         broadcastRuntimeEvent(RuntimeEvents.PAGE_TRANSLATION_FINISHED, {
           tabId,
           success: !!message.success,
+          stopped: !!message.stopped,
           error: message.error || "",
         });
 

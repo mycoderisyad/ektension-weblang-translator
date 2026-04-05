@@ -14,6 +14,16 @@ permalink: /changelog/
 
 This page lists user-facing updates for WebLang Translator. Versions refer to the extension package version.
 
+## 2.1.3
+
+- Reduced package size by optimizing bundled icon assets
+- Improved full-page translation with progressive viewport-first processing for long pages
+- Expanded text collection support for more shadow DOM content on modern web apps
+- Added a real-time Stop action while page translation is still active
+- Improved Quick Translate popup positioning so it follows the selection area more naturally
+- Refined original-text hover tooltip sizing and placement to reduce content overlap
+- Removed the intrusive in-page translation progress dialog for a cleaner reading experience
+
 ## 2.0.0
 
 - Massive UI/UX overhaul with centralized design tokens and a new "Flat Pastel" theme

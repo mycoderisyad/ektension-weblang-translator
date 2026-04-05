@@ -62,16 +62,19 @@ if (!__g.__WEBLANG_CS_INIT) {
           }
           const data = TranslationEngine.getTranslationData();
           if (result?.success) {
-            await notifyBackground('PAGE_TRANSLATION_FINISHED', {
-              ...startedPayload,
-              success: true,
-              translatedCount: data.translatedTexts.length,
-              wordCount: getWordCount(data.translatedTexts)
-            });
+            if (!result?.keepAlive) {
+              await notifyBackground('PAGE_TRANSLATION_FINISHED', {
+                ...startedPayload,
+                success: true,
+                translatedCount: data.translatedTexts.length,
+                wordCount: getWordCount(data.translatedTexts)
+              });
+            }
           } else {
             await notifyBackground('PAGE_TRANSLATION_FINISHED', {
               ...startedPayload,
               success: false,
+              stopped: !!result?.stopped,
               error: result?.error || 'Translation failed'
             });
           }
@@ -91,9 +94,26 @@ if (!__g.__WEBLANG_CS_INIT) {
     }
 
     if (msg.type === 'STOP_TRANSLATION') {
-      TranslationEngine.stopTranslation();
-      sendResponse({ success: true, message: 'Translation stopped' });
-      return;
+      (async () => {
+        const data = TranslationEngine.getTranslationData();
+        const result = TranslationEngine.stopTranslation();
+
+        if (result?.finalized && data.mode === 'fullpage') {
+          await notifyBackground('PAGE_TRANSLATION_FINISHED', {
+            mode: data.mode || 'fullpage',
+            sourceLang: data.sourceLang || 'auto',
+            targetLang: data.targetLang || 'id',
+            url: window.location.href,
+            title: document.title,
+            success: false,
+            stopped: true,
+            error: 'Translation stopped'
+          });
+        }
+
+        sendResponse({ success: true, message: 'Translation stopped', ...result });
+      })();
+      return true;
     }
 
     if (msg.type === 'GET_TRANSLATION_STATUS' || msg.action === 'getTranslationStatus') {
@@ -101,6 +121,7 @@ if (!__g.__WEBLANG_CS_INIT) {
       sendResponse({
         success: true,
         isTranslating: TranslationEngine.isTranslating(),
+        state: TranslationEngine.getState(),
         data
       });
       return;

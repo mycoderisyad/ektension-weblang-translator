@@ -53,6 +53,11 @@
   animation: btn-pulse 2s infinite;
 }
 .btn-primary.translating:hover { background: var(--color-danger-dark) !important; }
+.btn-primary.stopping {
+  opacity: 0.75;
+  animation: none;
+  cursor: wait;
+}
 
 @keyframes btn-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.8; } }
 

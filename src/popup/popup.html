@@ -96,20 +96,37 @@
         </div>
 
         <!-- Quick Translate Switch -->
-        <label class="toggle-row">
-          <span>Quick translate (selection popup)</span>
+        <label class="switch-control switch-inline">
           <input type="checkbox" id="qtSwitch" />
+          <span class="switch-control__body">
+            <strong>Quick translate</strong>
+            <small>Show selection popup when text is highlighted.</small>
+          </span>
+          <span class="switch-control__ui" aria-hidden="true">
+            <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
+          </span>
         </label>
 
-        <!-- Tooltip Switch -->
-        <label class="toggle-row" style="margin-top: 6px">
-          <span>Show original text on hover</span>
+        <label class="switch-control switch-inline" style="margin-top: 6px">
           <input type="checkbox" id="tooltipSwitch" />
+          <span class="switch-control__body">
+            <strong>Show original text on hover</strong>
+            <small>Reveal source text when pointer is over translated content.</small>
+          </span>
+          <span class="switch-control__ui" aria-hidden="true">
+            <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
+          </span>
         </label>
 
-        <label class="toggle-row" style="margin-top: 6px">
-          <span>Auto translate from history</span>
+        <label class="switch-control switch-inline" style="margin-top: 6px">
           <input type="checkbox" id="autoHistorySwitch" />
+          <span class="switch-control__body">
+            <strong>Auto translate from history</strong>
+            <small>Repeat translation automatically when URL has saved history.</small>
+          </span>
+          <span class="switch-control__ui" aria-hidden="true">
+            <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
+          </span>
         </label>
 
         <!-- API Monitor -->
@@ -325,23 +342,38 @@
               <h3>Translation Experience</h3>
               <p>Keep core page translation behavior simple and predictable.</p>
             </div>
-            <label class="checkbox-label">
+            <label class="switch-control switch-card switch-card--compact">
               <input type="checkbox" id="quickTranslateEnabled" />
-              <strong>Enable Quick Translate</strong>
+              <span class="switch-control__body">
+                <strong>Enable Quick Translate</strong>
+                <small>Show a compact translation popup when text is selected.</small>
+              </span>
+              <span class="switch-control__ui" aria-hidden="true">
+                <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
+              </span>
             </label>
-            <small>Show a compact translation popup when text is selected.</small>
 
-            <label class="checkbox-label">
+            <label class="switch-control switch-card switch-card--compact">
               <input type="checkbox" id="autoTranslateFromHistory" />
-              <strong>Auto Translate from History</strong>
+              <span class="switch-control__body">
+                <strong>Auto Translate from History</strong>
+                <small>Automatically re-run translation when the current page matches a saved history URL.</small>
+              </span>
+              <span class="switch-control__ui" aria-hidden="true">
+                <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
+              </span>
             </label>
-            <small>Automatically re-run translation when the current page matches a saved history URL.</small>
 
-            <label class="checkbox-label">
+            <label class="switch-control switch-card switch-card--compact">
               <input type="checkbox" id="useFreeMode" />
-              <strong>Use Free Mode</strong>
+              <span class="switch-control__body">
+                <strong>Use Free Mode</strong>
+                <small>Prefer free providers and skip paid provider requests.</small>
+              </span>
+              <span class="switch-control__ui" aria-hidden="true">
+                <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
+              </span>
             </label>
-            <small>Prefer free providers and skip paid provider requests.</small>
           </div>
 
           <div class="section section-clean" id="apiSection">
@@ -350,15 +382,29 @@
               <p>Add provider keys here. Gemini is required for AI Analysis and Gemini TTS.</p>
             </div>
 
-            <div class="settings-callout">
-              <div>
-                <strong>Need a Gemini API key?</strong>
-                <p>Create one in Google AI Studio and paste it here when you want AI features.</p>
+            <label><a class="field-label-link" href="https://aistudio.google.com/api-keys" target="_blank" rel="noreferrer">Gemini AI API Key</a>
+              <div class="input-with-toggle">
+                <input type="password" id="geminiKey" placeholder="API Key (for AI features and TTS)" />
+                <button type="button" class="toggle-password" data-target="geminiKey" aria-label="Show/Hide API Key">
+                  <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                </button>
               </div>
-              <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noreferrer" class="settings-link-btn">Get API key</a>
-            </div>
+            </label>
 
-            <label>Google Translate API Key
+            <label>Gemini AI Model
+              <input type="text" id="geminiModel" placeholder="gemini-2.0-flash (default)" />
+              <small>Examples: gemini-2.5-flash, gemini-2.5-flash-lite, gemini-2.0-flash-lite.</small>
+            </label>
+
+            <label>Gemini TTS Voice
+              <select id="geminiTtsVoice"></select>
+              <small>Used when Gemini TTS is enabled. The TTS model stays fixed internally.</small>
+            </label>
+
+            <label><a class="field-label-link" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Google Translate API Key</a>
               <div class="input-with-toggle">
                 <input type="password" id="googleKey" placeholder="API Key (optional)" />
                 <button type="button" class="toggle-password" data-target="googleKey" aria-label="Show/Hide API Key">
@@ -371,7 +417,7 @@
               <button type="button" class="test-btn" id="testGoogleBtn">Test Google API</button>
             </label>
 
-            <label>Azure Translator API Key
+            <label><a class="field-label-link" href="https://portal.azure.com/" target="_blank" rel="noreferrer">Azure Translator API Key</a>
               <div class="input-with-toggle">
                 <input type="password" id="azureKey" placeholder="API Key (optional)" />
                 <button type="button" class="toggle-password" data-target="azureKey" aria-label="Show/Hide API Key">
@@ -384,36 +430,26 @@
               <button type="button" class="test-btn" id="testAzureBtn">Test Azure API</button>
             </label>
 
-            <label>Gemini AI API Key
-              <div class="input-with-toggle">
-                <input type="password" id="geminiKey" placeholder="API Key (for AI features and TTS)" />
-                <button type="button" class="toggle-password" data-target="geminiKey" aria-label="Show/Hide API Key">
-                  <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                    <circle cx="12" cy="12" r="3"></circle>
-                  </svg>
-                </button>
-              </div>
-            </label>
-
-            <label class="checkbox-label">
+            <label class="switch-control switch-card switch-card--compact">
               <input type="checkbox" id="enableAiService" />
-              <strong>Enable AI Service</strong>
+              <span class="switch-control__body">
+                <strong>Enable AI Service</strong>
+                <small>Use Gemini for summarize, analyze, and keyword extraction.</small>
+              </span>
+              <span class="switch-control__ui" aria-hidden="true">
+                <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
+              </span>
             </label>
 
-            <label class="checkbox-label">
+            <label class="switch-control switch-card switch-card--compact">
               <input type="checkbox" id="enableGeminiTts" />
-              <strong>Enable Gemini TTS</strong>
-            </label>
-
-            <label>Gemini AI Model
-              <input type="text" id="geminiModel" placeholder="gemini-2.0-flash (default)" />
-              <small>Examples: gemini-2.5-flash, gemini-2.5-flash-lite, gemini-2.0-flash-lite.</small>
-            </label>
-
-            <label>Gemini TTS Voice
-              <select id="geminiTtsVoice"></select>
-              <small>Used when Gemini TTS is enabled. The TTS model stays fixed internally.</small>
+              <span class="switch-control__body">
+                <strong>Enable Gemini TTS</strong>
+                <small>If disabled, TTS automatically falls back to browser speech synthesis.</small>
+              </span>
+              <span class="switch-control__ui" aria-hidden="true">
+                <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
+              </span>
             </label>
 
             <label>Translation Provider Priority
@@ -446,23 +482,38 @@
               <h3>Home Panel</h3>
               <p>Control which optional tools appear on the home panel.</p>
             </div>
-            <label class="checkbox-label">
+            <label class="switch-control switch-card switch-card--compact">
               <input type="checkbox" id="featureAiAnalysis" />
-              <strong>Show AI Analysis on Home</strong>
+              <span class="switch-control__body">
+                <strong>Show AI Analysis on Home</strong>
+                <small>Hide the AI Analysis section and block its actions when disabled.</small>
+              </span>
+              <span class="switch-control__ui" aria-hidden="true">
+                <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
+              </span>
             </label>
-            <small>Hide the AI Analysis section and block its actions when disabled.</small>
 
-            <label class="checkbox-label">
+            <label class="switch-control switch-card switch-card--compact">
               <input type="checkbox" id="featureHistory" />
-              <strong>Show History on Home</strong>
+              <span class="switch-control__body">
+                <strong>Show History on Home</strong>
+                <small>Hide translation history and stop its controls when disabled.</small>
+              </span>
+              <span class="switch-control__ui" aria-hidden="true">
+                <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
+              </span>
             </label>
-            <small>Hide translation history and stop its controls when disabled.</small>
 
-            <label class="checkbox-label">
+            <label class="switch-control switch-card switch-card--compact">
               <input type="checkbox" id="featureExport" />
-              <strong>Show Export on Home</strong>
+              <span class="switch-control__body">
+                <strong>Show Export on Home</strong>
+                <small>Hide export actions and block export requests when disabled.</small>
+              </span>
+              <span class="switch-control__ui" aria-hidden="true">
+                <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
+              </span>
             </label>
-            <small>Hide export actions and block export requests when disabled.</small>
           </div>
 
           <button type="submit" class="btn-primary" style="width:100%; margin-top:10px;">Save Settings</button>

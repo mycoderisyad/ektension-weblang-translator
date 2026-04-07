@@ -1,5 +1,5 @@
 .loading { opacity: .5; pointer-events: none; }
-.success { color: var(--accent); background: #1a2e1a; border-color: var(--accent); }
-.error { color: var(--error); background: #2e1a1a; border-color: var(--error); }
+.success { color: var(--color-success); background: var(--color-success-muted); border-color: var(--color-success-border); }
+.error { color: var(--color-danger); background: var(--color-danger-muted); border-color: var(--color-danger-border); }
 
 

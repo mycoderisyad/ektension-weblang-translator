@@ -44,11 +44,11 @@
 }
 
 /* Color States */
-.color-option input:checked ~ .default-color { border-color: #fff; transform: scale(1.15); box-shadow: 0 0 8px rgba(255,255,255,0.4); }
-.color-option input:checked ~ .red-color { border-color: #fff; transform: scale(1.15); box-shadow: 0 0 8px rgba(255,82,82,0.6); }
-.color-option input:checked ~ .blue-color { border-color: #fff; transform: scale(1.15); box-shadow: 0 0 8px rgba(68,138,255,0.6); }
-.color-option input:checked ~ .green-color { border-color: #fff; transform: scale(1.15); box-shadow: 0 0 8px rgba(76,175,80,0.6); }
-.color-option input:checked ~ .yellow-color { border-color: #fff; transform: scale(1.15); box-shadow: 0 0 8px rgba(255,171,64,0.6); }
+.color-option input:checked ~ .color-preview {
+  border-color: var(--text-primary);
+  transform: scale(1.15);
+  box-shadow: none;
+}
 
 /* Base Colors*/
 .default-color { background: #DCD7C9; }

@@ -24,6 +24,10 @@
 
 .field-grid > label:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .field-grid--switches { margin: 12px 0 18px; }
+.field-grid--switches-compact {
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
 
 /* ─── Language Grid ─────────────────────────────────── */
 .language-grid {
@@ -76,19 +80,19 @@
 
 .color-option:hover,
 .color-option:focus-within {
-  border-color: var(--color-info);
+  border-color: var(--focus-ring);
   background: var(--surface-card);
 }
 
 .color-option input[type="radio"] { display: none; }
 
 .color-option input[type="radio"]:checked + .color-preview-large {
-  border: 3px solid var(--color-info);
-  box-shadow: 0 0 0 3px var(--color-info-muted);
+  border: 3px solid var(--focus-ring);
+  box-shadow: 0 0 0 3px var(--focus-ring-muted);
 }
 
-.color-option input[type="radio"]:checked ~ .color-label { color: var(--color-info); font-weight: 700; }
-.color-option input[type="radio"]:checked ~ small        { color: var(--color-info); }
+.color-option input[type="radio"]:checked ~ .color-label { color: var(--focus-ring); font-weight: 700; }
+.color-option input[type="radio"]:checked ~ small        { color: var(--focus-ring); }
 
 .color-preview-large {
   width: 30px;

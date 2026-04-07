@@ -27,11 +27,14 @@
                   <h2>Quick Translate</h2>
                   <p>Control the floating translation popup shown on text selection.</p>
                 </div>
-                <label class="checkbox-label checkbox-card">
+                <label class="switch-control switch-card">
                   <input type="checkbox" id="quickTranslateEnabled" />
-                  <span>
+                  <span class="switch-control__body">
                     <strong>Quick Translate</strong>
                     <small>Show a popup near the cursor when text is selected.</small>
+                  </span>
+                  <span class="switch-control__ui" aria-hidden="true">
+                    <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
                   </span>
                 </label>
               </section>
@@ -41,11 +44,14 @@
                   <h2>Translation Mode</h2>
                   <p>Choose whether the extension prefers free translation sources.</p>
                 </div>
-                <label class="checkbox-label checkbox-card">
+                <label class="switch-control switch-card">
                   <input type="checkbox" id="useFreeMode" />
-                  <span>
+                  <span class="switch-control__body">
                     <strong>Use Free Mode</strong>
                     <small>Disable paid providers and rely on free translation fallbacks.</small>
+                  </span>
+                  <span class="switch-control__ui" aria-hidden="true">
+                    <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
                   </span>
                 </label>
               </section>
@@ -55,11 +61,14 @@
                   <h2>History Re-Apply</h2>
                   <p>Automatically translate a page again when its URL matches a saved history entry.</p>
                 </div>
-                <label class="checkbox-label checkbox-card">
+                <label class="switch-control switch-card">
                   <input type="checkbox" id="autoTranslateFromHistory" />
-                  <span>
+                  <span class="switch-control__body">
                     <strong>Auto Translate from History</strong>
                     <small>Run page translation again using the last saved mode and languages for that exact URL.</small>
+                  </span>
+                  <span class="switch-control__ui" aria-hidden="true">
+                    <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
                   </span>
                 </label>
               </section>
@@ -71,43 +80,7 @@
                 <p>Save your provider keys here. Gemini powers AI Analysis and Gemini TTS.</p>
               </div>
 
-              <div class="callout-row">
-                <div>
-                  <strong>Need a Gemini API key?</strong>
-                  <p>Create one in Google AI Studio, then paste it here to unlock AI Analysis and Gemini TTS.</p>
-                </div>
-                <a class="inline-link-btn" href="https://aistudio.google.com/api-keys" target="_blank" rel="noreferrer">Get API key</a>
-              </div>
-
-              <div class="field-grid">
-                <label>Google Translate API Key
-                  <div class="input-with-toggle">
-                    <input type="password" id="googleKey" placeholder="API Key (optional)" />
-                    <button type="button" class="toggle-password" data-target="googleKey" aria-label="Show/Hide API Key">
-                      <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                        <circle cx="12" cy="12" r="3"></circle>
-                      </svg>
-                    </button>
-                  </div>
-                  <button type="button" class="test-btn" id="testGoogleBtn">Test Google API</button>
-                </label>
-
-                <label>Azure Translator API Key
-                  <div class="input-with-toggle">
-                    <input type="password" id="azureKey" placeholder="API Key (optional)" />
-                    <button type="button" class="toggle-password" data-target="azureKey" aria-label="Show/Hide API Key">
-                      <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                        <circle cx="12" cy="12" r="3"></circle>
-                      </svg>
-                    </button>
-                  </div>
-                  <button type="button" class="test-btn" id="testAzureBtn">Test Azure API</button>
-                </label>
-              </div>
-
-              <label>Gemini API Key
+              <label><a class="field-label-link" href="https://aistudio.google.com/api-keys" target="_blank" rel="noreferrer">Gemini AI API Key</a>
                 <div class="input-with-toggle">
                   <input type="password" id="geminiKey" placeholder="API Key (for AI features and TTS)" />
                   <button type="button" class="toggle-password" data-target="geminiKey" aria-label="Show/Hide API Key">
@@ -119,42 +92,72 @@
                 </div>
               </label>
 
-              <div class="field-grid field-grid--switches">
-                <label class="checkbox-label checkbox-card">
+              <label>Gemini AI Model
+                <input type="text" id="geminiModel" placeholder="gemini-2.0-flash (default)" />
+                <small>Examples: gemini-2.5-flash, gemini-2.5-flash-lite, gemini-1.5-pro.</small>
+              </label>
+
+              <label>Gemini TTS Voice
+                <select id="geminiTtsVoice"></select>
+                <small>Used when Gemini TTS is enabled. TTS model stays fixed to gemini-2.5-flash-preview-tts.</small>
+              </label>
+
+              <label><a class="field-label-link" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Google Translate API Key</a>
+                <div class="input-with-toggle">
+                  <input type="password" id="googleKey" placeholder="API Key (optional)" />
+                  <button type="button" class="toggle-password" data-target="googleKey" aria-label="Show/Hide API Key">
+                    <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                      <circle cx="12" cy="12" r="3"></circle>
+                    </svg>
+                  </button>
+                </div>
+                <button type="button" class="test-btn" id="testGoogleBtn">Test Google API</button>
+              </label>
+
+              <label><a class="field-label-link" href="https://portal.azure.com/" target="_blank" rel="noreferrer">Azure Translator API Key</a>
+                <div class="input-with-toggle">
+                  <input type="password" id="azureKey" placeholder="API Key (optional)" />
+                  <button type="button" class="toggle-password" data-target="azureKey" aria-label="Show/Hide API Key">
+                    <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                      <circle cx="12" cy="12" r="3"></circle>
+                    </svg>
+                  </button>
+                </div>
+                <button type="button" class="test-btn" id="testAzureBtn">Test Azure API</button>
+              </label>
+
+              <div class="field-grid field-grid--switches field-grid--switches-compact">
+                <label class="switch-control switch-card">
                   <input type="checkbox" id="enableAiService" />
-                  <span>
+                  <span class="switch-control__body">
                     <strong>Enable AI Service</strong>
                     <small>Use Gemini for summarize, analyze, and keyword extraction.</small>
                   </span>
+                  <span class="switch-control__ui" aria-hidden="true">
+                    <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
+                  </span>
                 </label>
 
-                <label class="checkbox-label checkbox-card">
+                <label class="switch-control switch-card">
                   <input type="checkbox" id="enableGeminiTts" />
-                  <span>
+                  <span class="switch-control__body">
                     <strong>Enable Gemini TTS</strong>
                     <small>If disabled, TTS automatically falls back to browser speech synthesis.</small>
+                  </span>
+                  <span class="switch-control__ui" aria-hidden="true">
+                    <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
                   </span>
                 </label>
               </div>
 
-              <div class="field-grid">
-                <label>Gemini AI Model
-                  <input type="text" id="geminiModel" placeholder="gemini-2.0-flash (default)" />
-                  <small>Examples: gemini-2.5-flash, gemini-2.5-flash-lite, gemini-1.5-pro.</small>
-                </label>
-
-                <label>Gemini TTS Voice
-                  <select id="geminiTtsVoice"></select>
-                  <small>Used when Gemini TTS is enabled. TTS model stays fixed to gemini-2.5-flash-preview-tts.</small>
-                </label>
-
-                <label>Translation Provider Priority
-                  <select id="provider">
-                    <option value="google">Google Translate</option>
-                    <option value="azure">Azure Translator</option>
-                  </select>
-                </label>
-              </div>
+              <label>Translation Provider Priority
+                <select id="provider">
+                  <option value="google">Google Translate</option>
+                  <option value="azure">Azure Translator</option>
+                </select>
+              </label>
             </section>
 
             <section class="section section-card">
@@ -181,27 +184,36 @@
               </div>
 
               <div class="field-grid field-grid--switches">
-                <label class="checkbox-label checkbox-card">
+                <label class="switch-control switch-card">
                   <input type="checkbox" id="featureAiAnalysis" />
-                  <span>
+                  <span class="switch-control__body">
                     <strong>AI Analysis</strong>
                     <small>Show summarize, analyze, and keyword tools on the home panel.</small>
                   </span>
-                </label>
-
-                <label class="checkbox-label checkbox-card">
-                  <input type="checkbox" id="featureHistory" />
-                  <span>
-                    <strong>History</strong>
-                    <small>Show translation history and keep its controls available in the home panel.</small>
+                  <span class="switch-control__ui" aria-hidden="true">
+                    <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
                   </span>
                 </label>
 
-                <label class="checkbox-label checkbox-card">
+                <label class="switch-control switch-card">
+                  <input type="checkbox" id="featureHistory" />
+                  <span class="switch-control__body">
+                    <strong>History</strong>
+                    <small>Show translation history and keep its controls available in the home panel.</small>
+                  </span>
+                  <span class="switch-control__ui" aria-hidden="true">
+                    <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
+                  </span>
+                </label>
+
+                <label class="switch-control switch-card">
                   <input type="checkbox" id="featureExport" />
-                  <span>
+                  <span class="switch-control__body">
                     <strong>Export</strong>
                     <small>Show export actions for translated text and AI results.</small>
+                  </span>
+                  <span class="switch-control__ui" aria-hidden="true">
+                    <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
                   </span>
                 </label>
               </div>

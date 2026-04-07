@@ -2,7 +2,7 @@
   font-size: 11.5px;
   color: var(--text-secondary);
   padding: 10px 12px;
-  background: rgba(128, 128, 128, 0.05);
+  background: var(--surface-muted);
   border-radius: 8px;
 }
 
@@ -17,7 +17,7 @@
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: rgba(128, 128, 128, 0.04);
+  background: var(--surface-raised);
 }
 
 .history-item-header {
@@ -68,7 +68,7 @@
 }
 
 .history-visit-btn:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--surface-muted);
 }
 
 .history-clear-btn {

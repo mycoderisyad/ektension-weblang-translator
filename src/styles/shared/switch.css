@@ -1,0 +1,121 @@
+.switch-control {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.switch-control input[type="checkbox"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.switch-control__body {
+  display: block;
+  min-width: 0;
+  flex: 1;
+}
+
+.switch-control__body strong {
+  display: block;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.switch-control__body small {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.switch-control__ui {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  padding-top: 1px;
+}
+
+.switch-control__track {
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-muted);
+  position: relative;
+  transition: background var(--transition-base), border-color var(--transition-base), box-shadow var(--transition-base);
+}
+
+.switch-control__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+  transition: transform var(--transition-base), background var(--transition-base);
+}
+
+.switch-control:hover .switch-control__track {
+  border-color: var(--border-strong);
+}
+
+.switch-control input[type="checkbox"]:checked + .switch-control__body + .switch-control__ui .switch-control__track {
+  background: var(--color-primary-muted);
+  border-color: var(--color-primary-border);
+}
+
+.switch-control input[type="checkbox"]:checked + .switch-control__body + .switch-control__ui .switch-control__thumb {
+  transform: translateX(20px);
+  background: var(--color-primary);
+}
+
+.switch-control input[type="checkbox"]:focus-visible + .switch-control__body + .switch-control__ui .switch-control__track {
+  box-shadow: 0 0 0 3px var(--focus-ring-muted);
+}
+
+.switch-control input[type="checkbox"]:disabled + .switch-control__body,
+.switch-control input[type="checkbox"]:disabled + .switch-control__body + .switch-control__ui {
+  opacity: 0.58;
+}
+
+.switch-card {
+  padding: 14px 15px;
+  border: 1px solid var(--border-options, var(--border-subtle));
+  border-radius: var(--radius-lg);
+  background: var(--surface-card-soft, var(--surface-raised));
+}
+
+.switch-card--compact {
+  padding: 12px 13px;
+  margin-bottom: 10px;
+}
+
+.switch-inline {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+}
+
+.switch-inline .switch-control__body strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.switch-inline .switch-control__body small {
+  font-size: 11px;
+}

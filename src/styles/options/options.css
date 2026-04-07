@@ -1,4 +1,5 @@
 @import './base.css';
+@import '../shared/switch.css';
 @import './form.css';
 @import './grid.css';
 @import './tips.css';

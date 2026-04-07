@@ -25,6 +25,41 @@ function getWordCount(texts = []) {
     .filter(Boolean).length;
 }
 
+let persistentCompletionMonitor = null;
+let persistentMonitorToken = 0;
+
+function stopPersistentCompletionMonitor() {
+  if (persistentCompletionMonitor) {
+    clearInterval(persistentCompletionMonitor);
+    persistentCompletionMonitor = null;
+  }
+  persistentMonitorToken += 1;
+}
+
+function startPersistentCompletionMonitor(startedPayload) {
+  stopPersistentCompletionMonitor();
+  const token = persistentMonitorToken;
+
+  persistentCompletionMonitor = setInterval(async () => {
+    if (token !== persistentMonitorToken) {
+      return;
+    }
+
+    if (TranslationEngine.isTranslating() || TranslationEngine.getState() === 'stopping') {
+      return;
+    }
+
+    const data = TranslationEngine.getTranslationData();
+    stopPersistentCompletionMonitor();
+    await notifyBackground('PAGE_TRANSLATION_FINISHED', {
+      ...startedPayload,
+      success: true,
+      translatedCount: data.translatedTexts.length,
+      wordCount: getWordCount(data.translatedTexts)
+    });
+  }, 500);
+}
+
 if (!__g.__WEBLANG_CS_INIT) {
   __g.__WEBLANG_CS_INIT = true;
 
@@ -62,7 +97,17 @@ if (!__g.__WEBLANG_CS_INIT) {
           }
           const data = TranslationEngine.getTranslationData();
           if (result?.success) {
-            if (!result?.keepAlive) {
+            if (result?.keepAlive) {
+              if (msg.mode === 'fullpage') {
+                await notifyBackground('PAGE_TRANSLATION_ACTIVE', {
+                  ...startedPayload,
+                  translatedCount: data.translatedTexts.length,
+                  wordCount: getWordCount(data.translatedTexts)
+                });
+              } else {
+                startPersistentCompletionMonitor(startedPayload);
+              }
+            } else {
               await notifyBackground('PAGE_TRANSLATION_FINISHED', {
                 ...startedPayload,
                 success: true,
@@ -95,12 +140,25 @@ if (!__g.__WEBLANG_CS_INIT) {
 
     if (msg.type === 'STOP_TRANSLATION') {
       (async () => {
+        stopPersistentCompletionMonitor();
         const data = TranslationEngine.getTranslationData();
         const result = TranslationEngine.stopTranslation();
 
-        if (result?.finalized && data.mode === 'fullpage') {
+        if (result?.finalized && (data.mode === 'fullpage' || data.mode === 'paragraph')) {
+          if (data.mode === 'fullpage' && data.translatedTexts.length > 0) {
+            await notifyBackground('PAGE_TRANSLATION_ACTIVE', {
+              mode: data.mode || 'fullpage',
+              sourceLang: data.sourceLang || 'auto',
+              targetLang: data.targetLang || 'id',
+              url: window.location.href,
+              title: document.title,
+              translatedCount: data.translatedTexts.length,
+              wordCount: getWordCount(data.translatedTexts)
+            });
+          }
+
           await notifyBackground('PAGE_TRANSLATION_FINISHED', {
-            mode: data.mode || 'fullpage',
+            mode: data.mode || 'paragraph',
             sourceLang: data.sourceLang || 'auto',
             targetLang: data.targetLang || 'id',
             url: window.location.href,
@@ -250,6 +308,7 @@ if (!__g.__WEBLANG_CS_INIT) {
 
     if (msg.type === 'RESTORE_ORIGINAL') {
       try {
+        stopPersistentCompletionMonitor();
         TranslationEngine.restoreOriginalText();
         DomUtils.resetProcessedElements();
         UI.updateTranslationColor();

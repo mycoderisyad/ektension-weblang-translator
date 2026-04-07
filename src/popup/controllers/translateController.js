@@ -36,9 +36,28 @@ function setControlsDisabled(disabled) {
   });
 }
 
-export function createTranslateController({ sendToContent, ensureContentScript, setStatus }) {
+export function createTranslateController({
+  sendToContent,
+  ensureContentScript,
+  setStatus,
+  getActiveTab,
+}) {
   let translateState = 'idle';
   let statusPollTimer = null;
+  let activeTranslationTabId = null;
+  let statusMisses = 0;
+
+  function isTimeoutError(response) {
+    return /Timeout waiting for content script response/i.test(response?.error || '');
+  }
+
+  function isTransientStatusError(response) {
+    return (
+      isTimeoutError(response) ||
+      /Receiving end does not exist/i.test(response?.error || '') ||
+      /No active tab/i.test(response?.error || '')
+    );
+  }
 
   function applyUiState(nextState) {
     translateState = nextState;
@@ -46,28 +65,80 @@ export function createTranslateController({ sendToContent, ensureContentScript, 
     setControlsDisabled(nextState !== 'idle');
   }
 
+  async function getSessionTabId() {
+    if (activeTranslationTabId) {
+      return activeTranslationTabId;
+    }
+
+    const tab = await getActiveTab?.();
+    return tab?.id || null;
+  }
+
   async function checkTranslationStatus() {
     try {
-      const ready = await ensureContentScript();
-      if (!ready) {
-        applyUiState('idle');
-        return;
+      const sessionTabId = await getSessionTabId();
+      let response;
+
+      if (sessionTabId) {
+        response = await sendToContent(
+          { action: 'getTranslationStatus' },
+          1500,
+          sessionTabId
+        );
+      } else {
+        const ready = await ensureContentScript();
+        if (!ready) {
+          if (translateState !== 'idle') {
+            statusMisses += 1;
+            if (statusMisses < 3) {
+              return;
+            }
+          }
+
+          activeTranslationTabId = null;
+          applyUiState('idle');
+          setStatus('');
+          return;
+        }
+
+        response = await sendToContent({ action: 'getTranslationStatus' }, 1500);
       }
 
-      const response = await sendToContent({ action: 'getTranslationStatus' }, 1500);
+      if (!response?.success && isTransientStatusError(response)) {
+        if (translateState !== 'idle') {
+          statusMisses += 1;
+          if (statusMisses < 3) {
+            return;
+          }
+        }
+      } else {
+        statusMisses = 0;
+      }
+
       const isTranslating = !!response?.isTranslating;
       const progressMessage = response?.data?.progress?.message || '';
       const isStopping =
         response?.state === 'stopping' ||
         (isTranslating && /^Stopping/i.test(progressMessage));
 
+      if (response?.success && sessionTabId) {
+        activeTranslationTabId = sessionTabId;
+      }
+
       applyUiState(isStopping ? 'stopping' : isTranslating ? 'translating' : 'idle');
 
       if (progressMessage) {
         setStatus(progressMessage);
+      } else if (!isTranslating) {
+        setStatus('');
+        activeTranslationTabId = null;
       }
     } catch {
-      applyUiState('idle');
+      if (translateState === 'idle') {
+        setStatus('');
+        activeTranslationTabId = null;
+        applyUiState('idle');
+      }
     }
   }
 
@@ -75,11 +146,25 @@ export function createTranslateController({ sendToContent, ensureContentScript, 
     applyUiState('stopping');
     setStatus('Stopping translation...');
 
-    const response = await sendToContent({ type: 'STOP_TRANSLATION' });
+    const sessionTabId = await getSessionTabId();
+    const response = await sendToContent(
+      { type: 'STOP_TRANSLATION' },
+      5000,
+      sessionTabId
+    );
     if (!response?.success) {
       applyUiState('idle');
       setStatus('Failed to stop translation');
       setTimeout(() => setStatus(''), 2500);
+      activeTranslationTabId = null;
+      return;
+    }
+
+    if (response.finalized) {
+      applyUiState('idle');
+      setStatus('Translation stopped');
+      setTimeout(() => setStatus(''), 1800);
+      activeTranslationTabId = null;
     }
   }
 
@@ -100,6 +185,9 @@ export function createTranslateController({ sendToContent, ensureContentScript, 
     const mode = document.getElementById('mode')?.value || 'paragraph';
     const sourceLang = document.getElementById('sourceLang')?.value || 'auto';
     const targetLang = document.getElementById('targetLang')?.value || 'id';
+    const activeTab = await getActiveTab?.();
+    activeTranslationTabId = activeTab?.id || null;
+    statusMisses = 0;
 
     await StorageUtils.set({ sourceLang, targetLang, translationMode: mode });
 
@@ -115,11 +203,22 @@ export function createTranslateController({ sendToContent, ensureContentScript, 
 
     if (result?.success && result?.keepAlive) {
       applyUiState('translating');
-      setStatus('Translation active. Click Stop to stop.');
+      setStatus(
+        mode === 'fullpage'
+          ? 'Live translation active. Open dropdowns or scroll. Click Stop when done.'
+          : 'Translation active. Wait for updates or click Stop.'
+      );
+      return;
+    }
+
+    if (mode === 'paragraph' && isTimeoutError(result)) {
+      applyUiState('translating');
+      setStatus('Translation still running. Click Stop to stop.');
       return;
     }
 
     applyUiState('idle');
+    activeTranslationTabId = null;
     if (result?.success) {
       setStatus('Translation complete!');
       setTimeout(() => setStatus(''), 2000);
@@ -175,13 +274,23 @@ export function createTranslateController({ sendToContent, ensureContentScript, 
     checkTranslationStatus();
     statusPollTimer = setInterval(checkTranslationStatus, 1200);
     chrome.runtime.onMessage.addListener((message) => {
+      if (
+        activeTranslationTabId &&
+        message?.tabId &&
+        message.tabId !== activeTranslationTabId
+      ) {
+        return;
+      }
+
       if (message?.type === RuntimeEvents.PAGE_TRANSLATION_STARTED) {
+        activeTranslationTabId = message.tabId || activeTranslationTabId;
         applyUiState('translating');
         setStatus('Starting translation...');
       }
 
       if (message?.type === RuntimeEvents.PAGE_TRANSLATION_FINISHED) {
         applyUiState('idle');
+        activeTranslationTabId = null;
         if (message.success) {
           setStatus('Translation complete!');
           setTimeout(() => setStatus(''), 2000);
@@ -196,6 +305,7 @@ export function createTranslateController({ sendToContent, ensureContentScript, 
 
       if (message?.type === RuntimeEvents.PAGE_TRANSLATION_RESTORED) {
         applyUiState('idle');
+        activeTranslationTabId = null;
         setStatus('');
       }
     });

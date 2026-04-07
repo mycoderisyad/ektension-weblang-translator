@@ -37,7 +37,7 @@
 
 .form-select:focus {
   outline: none;
-  border-color: var(--text-secondary);
+  border-color: var(--focus-ring);
   background: var(--surface-raised);
 }
 
@@ -51,7 +51,7 @@
   padding: 4px 0;
   margin: 4px 0;
   border-radius: var(--radius-xs);
-  background: rgba(128, 128, 128, 0.1);
+  background: var(--surface-muted);
 }
 
 .status-text {
@@ -70,22 +70,3 @@
 
 .service-status.success { color: var(--color-primary); }
 .service-status.error   { color: var(--color-danger); }
-
-/* ─── Toggle Row ────────────────────────────────────── */
-.toggle-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  font-size: 12.8px;
-  color: var(--text-primary);
-  margin-top: 10px;
-  padding: 10px var(--sp-3);
-  background: rgba(128, 128, 128, 0.05);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  transition: background var(--transition-fast);
-}
-
-.toggle-row:hover     { background: rgba(128, 128, 128, 0.1); }
-.toggle-row input     { margin: 0; cursor: pointer; }

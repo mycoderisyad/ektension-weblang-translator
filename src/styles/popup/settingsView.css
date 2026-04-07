@@ -33,7 +33,7 @@
 }
 
 #settingsView .section-clean {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.015));
+  background: linear-gradient(180deg, var(--surface-overlay), var(--surface-raised));
 }
 
 /* ─── Block header ──────────────────────────────────── */
@@ -54,11 +54,23 @@
   color: var(--text-primary);
 }
 
-#settingsView label.checkbox-label {
+#settingsView .switch-control {
   display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-bottom: 6px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#settingsView .field-label-link {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--color-info);
+  text-underline-offset: 2px;
+  font-weight: 700;
+}
+
+#settingsView .field-label-link:hover {
+  color: var(--color-info);
 }
 
 #settingsView small {
@@ -66,46 +78,32 @@
   color: var(--text-secondary);
   font-size: 11px;
   margin-bottom: 10px;
-  margin-left: 24px;
 }
 
-/* ─── Callout banner ────────────────────────────────── */
-#settingsView .settings-callout {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  padding: var(--sp-3);
-  margin-bottom: 14px;
-  border: 1px solid var(--color-info-border);
-  border-radius: var(--radius-md);
-  background: var(--color-info-muted);
+#settingsView .switch-card {
+  margin-bottom: 10px;
+  border-color: var(--border-subtle);
+  background: var(--surface-raised);
 }
 
-#settingsView .settings-callout p {
-  margin: 4px 0 0;
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  line-height: 1.45;
+#settingsView .switch-card--compact {
+  margin-bottom: 10px;
 }
 
-/* ─── Link button ───────────────────────────────────── */
-#settingsView .settings-link-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  white-space: nowrap;
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--radius-full);
-  border: 1px solid var(--color-info-border);
-  color: var(--color-info);
-  text-decoration: none;
-  font-size: 12px;
-  font-weight: 600;
-  transition: background var(--transition-fast);
+#settingsView .field-grid--switches-compact {
+  grid-template-columns: 1fr;
+  gap: 10px;
 }
 
-#settingsView .settings-link-btn:hover { background: rgba(59, 130, 246, 0.12); }
+#settingsView .switch-control__body strong {
+  font-size: 12.8px;
+}
+
+#settingsView .switch-control__body small {
+  font-size: 11.2px;
+  margin-top: 3px;
+  margin-bottom: 0;
+}
 
 /* ─── Inputs ────────────────────────────────────────── */
 #settingsView input[type="text"],
@@ -127,9 +125,9 @@
 #settingsView input[type="password"]:focus,
 #settingsView select:focus {
   outline: none;
-  border-color: var(--color-info);
+  border-color: var(--focus-ring);
   background: var(--surface-overlay);
-  box-shadow: 0 0 0 2px var(--color-info-muted);
+  box-shadow: 0 0 0 2px var(--focus-ring-muted);
 }
 
 /* ─── Input password toggle ─────────────────────────── */
@@ -156,9 +154,9 @@
 
 /* ─── Test button ───────────────────────────────────── */
 #settingsView .test-btn {
-  background: var(--color-info-muted);
-  color: var(--color-info);
-  border: 1px solid var(--color-info-border);
+  background: var(--color-primary-muted);
+  color: var(--color-primary-dark);
+  border: 1px solid var(--color-primary-border);
   padding: 6px var(--sp-3);
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -169,7 +167,7 @@
   transition: background var(--transition-fast), transform var(--transition-fast);
 }
 
-#settingsView .test-btn:hover    { background: rgba(59, 130, 246, 0.22); }
+#settingsView .test-btn:hover    { background: var(--color-primary); color: var(--color-primary-contrast); border-color: var(--color-primary-dark); }
 #settingsView .test-btn:disabled { background: var(--surface-muted); color: var(--text-disabled); cursor: not-allowed; }
 
 /* ─── Language grid ─────────────────────────────────── */

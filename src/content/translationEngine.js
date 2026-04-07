@@ -9,12 +9,16 @@ export const TranslationEngine = (() => {
   const FULLPAGE_BUFFER_BOTTOM_RATIO = 0.85;
   const FULLPAGE_BATCH_NODE_LIMIT = 80;
   const FULLPAGE_MUTATION_DEBOUNCE_MS = 180;
+  const PARAGRAPH_SCAN_DEBOUNCE_MS = 160;
+  const PARAGRAPH_SETTLE_MS = 2500;
+  const PARAGRAPH_MUTATION_ATTRIBUTES = ['class', 'style', 'hidden', 'open', 'aria-expanded'];
 
   let isTranslatingFlag = false;
   let isObserverTranslationActive = false;
   let shouldStop = false;
   let applyingTranslation = false;
   let fullPageSession = null;
+  let paragraphSession = null;
   let translationState = 'idle';
   let fullPageStartPending = false;
   let translationData = {
@@ -40,6 +44,7 @@ export const TranslationEngine = (() => {
 
   function resetTranslationState() {
     isTranslatingFlag = false;
+    isObserverTranslationActive = false;
     shouldStop = false;
     translationState = 'idle';
     updateProgress(
@@ -361,6 +366,7 @@ export const TranslationEngine = (() => {
       onProgress,
       knownNodes: new Set(),
       pendingNodes: [],
+      backgroundNodes: [],
       pendingSet: new Set(),
       translatingNodes: new Set(),
       translatedNodes: new WeakSet(),
@@ -368,7 +374,76 @@ export const TranslationEngine = (() => {
       drainPromise: null,
       mutationBuffer: [],
       mutationTimer: null,
+      settleTimer: null,
     };
+  }
+
+  function createParagraphSession(sourceLang, targetLang, onProgress) {
+    return {
+      sourceLang,
+      targetLang,
+      onProgress,
+      discoveredElements: new WeakSet(),
+      processingElements: new Set(),
+      observer: null,
+      scanTimer: null,
+      settleTimer: null,
+      scanInFlight: false,
+      scanQueued: false,
+      pendingMessage: 'Scanning visible paragraphs...',
+      scrollHandler: null,
+      resizeHandler: null,
+    };
+  }
+
+  function clearSessionTimer(timerId) {
+    if (timerId) {
+      clearTimeout(timerId);
+    }
+  }
+
+  function clearFullPageSettleTimer(session) {
+    if (!session) {
+      return;
+    }
+
+    clearSessionTimer(session.settleTimer);
+    session.settleTimer = null;
+  }
+
+  function clearParagraphTimers(session) {
+    if (!session) {
+      return;
+    }
+
+    clearSessionTimer(session.scanTimer);
+    clearSessionTimer(session.settleTimer);
+    session.scanTimer = null;
+    session.settleTimer = null;
+  }
+
+  function cleanupParagraphSession(session = paragraphSession) {
+    if (!session) {
+      return;
+    }
+
+    clearParagraphTimers(session);
+    session.observer?.disconnect();
+    if (session.scrollHandler) {
+      window.removeEventListener('scroll', session.scrollHandler);
+    }
+    if (session.resizeHandler) {
+      window.removeEventListener('resize', session.resizeHandler);
+    }
+
+    if (paragraphSession === session) {
+      paragraphSession = null;
+    }
+  }
+
+  function reportParagraphProgress(session, current, message) {
+    updateProgress(current, translationData.progress.total, message);
+    session?.onProgress?.(current, translationData.progress.total, message);
   }
 
   function registerKnownNodes(session, nodes) {
@@ -392,6 +467,56 @@ export const TranslationEngine = (() => {
     }
   }
 
+  function hasFullPageWork(session) {
+    if (!session) {
+      return false;
+    }
+
+    return (
+      session.pendingNodes.length > 0 ||
+      session.backgroundNodes.length > 0 ||
+      session.translatingNodes.size > 0 ||
+      session.mutationBuffer.length > 0 ||
+      !!session.drainPromise
+    );
+  }
+
+  function armFullPageSettleTimer() {
+    // Full-page mode stays live until the user stops it so newly revealed
+    // content such as dropdowns, accordions, or lazy-rendered sections
+    // can still be translated without restarting the session.
+  }
+
+  function registerParagraphElements(session, elements) {
+    let added = 0;
+
+    for (const element of elements) {
+      if (session.discoveredElements.has(element)) {
+        continue;
+      }
+
+      session.discoveredElements.add(element);
+      added++;
+    }
+
+    if (added > 0) {
+      updateProgress(
+        translationData.progress.current,
+        translationData.progress.total + added,
+        translationData.progress.message || 'Scanning visible paragraphs...'
+      );
+    }
+  }
+
+  function collectPendingParagraphs(session) {
+    return TextSelector.getVisibleParagraphs().filter((element) => {
+      return (
+        !element.hasAttribute('data-weblang-processed') &&
+        !session.processingElements.has(element)
+      );
+    });
+  }
+
   function isQueueEligible(session, node) {
     if (!(node instanceof Text) || !node.isConnected) {
       return false;
@@ -409,7 +534,12 @@ export const TranslationEngine = (() => {
     return TextSelector.isTranslatableNode(node);
   }
 
-  function enqueueNodes(session, nodes, message = 'Queued visible content for translation...') {
+  function enqueueNodes(
+    session,
+    nodes,
+    message = 'Queued visible content for translation...',
+    { priority = 'high' } = {}
+  ) {
     let added = 0;
 
     for (const node of nodes) {
@@ -418,11 +548,16 @@ export const TranslationEngine = (() => {
       }
 
       session.pendingSet.add(node);
-      session.pendingNodes.push(node);
+      if (priority === 'low') {
+        session.backgroundNodes.push(node);
+      } else {
+        session.pendingNodes.push(node);
+      }
       added++;
     }
 
     if (added > 0) {
+      clearFullPageSettleTimer(session);
       updateProgress(
         translationData.progress.current,
         translationData.progress.total,
@@ -446,6 +581,7 @@ export const TranslationEngine = (() => {
         return;
       }
 
+      clearFullPageSettleTimer(session);
       const bufferedNodes = session.mutationBuffer.splice(0);
       registerKnownNodes(session, bufferedNodes);
       const readyNodes = TextSelector.collectViewportReadyNodes(bufferedNodes, {
@@ -463,7 +599,7 @@ export const TranslationEngine = (() => {
 
     session.drainPromise = (async () => {
       while (
-        session.pendingNodes.length > 0 &&
+        (session.pendingNodes.length > 0 || session.backgroundNodes.length > 0) &&
         isObserverTranslationActive &&
         !shouldStop
       ) {
@@ -471,9 +607,12 @@ export const TranslationEngine = (() => {
 
         while (
           batchNodes.length < FULLPAGE_BATCH_NODE_LIMIT &&
-          session.pendingNodes.length > 0
+          (session.pendingNodes.length > 0 || session.backgroundNodes.length > 0)
         ) {
-          const node = session.pendingNodes.shift();
+          const node =
+            session.pendingNodes.length > 0
+              ? session.pendingNodes.shift()
+              : session.backgroundNodes.shift();
           session.pendingSet.delete(node);
 
           if (!isQueueEligible(session, node)) {
@@ -504,6 +643,7 @@ export const TranslationEngine = (() => {
       })
       .finally(() => {
         session.drainPromise = null;
+        armFullPageSettleTimer(session);
       });
 
     return session.drainPromise;
@@ -620,6 +760,9 @@ export const TranslationEngine = (() => {
       }
 
       const translations = await translateBatch(batch, sourceLang, targetLang);
+      if (shouldStop) {
+        break;
+      }
       let results = translations;
 
       if (!translations || translations.every((translation) => !translation)) {
@@ -630,6 +773,10 @@ export const TranslationEngine = (() => {
           }
           results.push(await translateSingle(text, sourceLang, targetLang));
         }
+      }
+
+      if (shouldStop) {
+        break;
       }
 
       setCacheBatch(batch, results, sourceLang, targetLang);
@@ -694,7 +841,311 @@ export const TranslationEngine = (() => {
     return true;
   }
 
+  async function injectParagraphTranslation(element, translation, originalText) {
+    applyingTranslation = true;
+    try {
+      await UI.injectTranslation(element, translation, 'after');
+      TextSelector.markAsProcessed(element, originalText);
+      translationData.originalTexts.push(originalText);
+      translationData.translatedTexts.push(translation);
+      return true;
+    } finally {
+      applyingTranslation = false;
+    }
+  }
+
+  async function translateParagraphElements(paragraphs, sourceLang, targetLang, session) {
+    if (!paragraphs.length) {
+      return 0;
+    }
+
+    let translated = translationData.progress.current;
+    const paraTexts = paragraphs.map((paragraph) => paragraph.textContent?.trim() || '');
+    const uncachedTexts = [];
+    const uncachedGroups = new Map();
+    const cachedResults = new Array(paraTexts.length).fill(null);
+
+    for (let i = 0; i < paraTexts.length; i++) {
+      const text = paraTexts[i];
+      if (!text) {
+        continue;
+      }
+
+      const cached = getCached(text, sourceLang, targetLang);
+      if (cached) {
+        cachedResults[i] = cached;
+        continue;
+      }
+
+      if (!uncachedGroups.has(text)) {
+        uncachedGroups.set(text, []);
+        uncachedTexts.push(text);
+      }
+      uncachedGroups.get(text).push(i);
+    }
+
+    for (let i = 0; i < paraTexts.length; i++) {
+      if (shouldStop) {
+        break;
+      }
+
+      if (!cachedResults[i]) {
+        continue;
+      }
+
+      const applied = await injectParagraphTranslation(paragraphs[i], cachedResults[i], paraTexts[i]);
+      if (!applied) {
+        continue;
+      }
+
+      translated++;
+    }
+
+    if (translated > translationData.progress.current) {
+      reportParagraphProgress(
+        session,
+        translated,
+        `Applied ${translated - translationData.progress.current} cached translations`
+      );
+    }
+
+    if (uncachedTexts.length > 0) {
+      const batches = packIntoBatches(uncachedTexts);
+
+      for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
+        if (shouldStop) {
+          break;
+        }
+
+        const batch = batches[batchIndex];
+        await yieldToMainThread();
+        reportParagraphProgress(
+          session,
+          translated,
+          `Translating visible paragraph batch ${batchIndex + 1}/${batches.length}...`
+        );
+
+        const translations = await translateBatch(batch, sourceLang, targetLang);
+        if (shouldStop) {
+          break;
+        }
+        let results = translations;
+
+        if (!translations || translations.every((translation) => !translation)) {
+          results = [];
+          for (const text of batch) {
+            if (shouldStop) {
+              break;
+            }
+            results.push(await translateSingle(text, sourceLang, targetLang));
+          }
+        }
+
+        if (shouldStop) {
+          break;
+        }
+
+        setCacheBatch(batch, results, sourceLang, targetLang);
+
+        for (let i = 0; i < batch.length; i++) {
+          const translation = results[i];
+          if (!translation || translation === batch[i]) {
+            continue;
+          }
+
+          const indices = uncachedGroups.get(batch[i]) || [];
+          for (const globalIndex of indices) {
+            const applied = await injectParagraphTranslation(
+              paragraphs[globalIndex],
+              translation,
+              batch[i]
+            );
+            if (applied) {
+              translated++;
+            }
+          }
+        }
+
+        reportParagraphProgress(
+          session,
+          translated,
+          `Translated ${translated}/${translationData.progress.total} paragraphs`
+        );
+      }
+    }
+
+    return translated;
+  }
+
+  function queueParagraphScan(session, message = 'Scanning visible paragraphs...') {
+    if (!session || session !== paragraphSession || shouldStop) {
+      return;
+    }
+
+    clearSessionTimer(session.settleTimer);
+    session.settleTimer = null;
+    session.pendingMessage = message;
+    clearSessionTimer(session.scanTimer);
+    session.scanTimer = setTimeout(() => {
+      session.scanTimer = null;
+      runParagraphScan(session, session.pendingMessage);
+    }, PARAGRAPH_SCAN_DEBOUNCE_MS);
+  }
+
+  function armParagraphSettleTimer(session) {
+    if (!session || session !== paragraphSession || shouldStop) {
+      return;
+    }
+
+    clearSessionTimer(session.settleTimer);
+    session.settleTimer = setTimeout(() => {
+      if (
+        session !== paragraphSession ||
+        shouldStop ||
+        session.scanInFlight ||
+        session.scanQueued
+      ) {
+        return;
+      }
+
+      const pending = collectPendingParagraphs(session);
+      if (pending.length > 0) {
+        queueParagraphScan(session, 'Translating updated content...');
+        return;
+      }
+
+      cleanupParagraphSession(session);
+      resetTranslationState();
+    }, PARAGRAPH_SETTLE_MS);
+  }
+
+  async function runParagraphScan(session, message = 'Scanning visible paragraphs...') {
+    if (!session || session !== paragraphSession || shouldStop) {
+      return;
+    }
+
+    if (session.scanInFlight) {
+      session.scanQueued = true;
+      return;
+    }
+
+    session.scanInFlight = true;
+    try {
+      const paragraphs = collectPendingParagraphs(session);
+      registerParagraphElements(session, paragraphs);
+
+      if (!paragraphs.length) {
+        return;
+      }
+
+      paragraphs.forEach((element) => {
+        session.processingElements.add(element);
+      });
+
+      reportParagraphProgress(
+        session,
+        translationData.progress.current,
+        message
+      );
+
+      await translateParagraphElements(
+        paragraphs,
+        session.sourceLang,
+        session.targetLang,
+        session
+      );
+    } finally {
+      session.scanInFlight = false;
+      session.processingElements.clear();
+
+      if (session.scanQueued) {
+        session.scanQueued = false;
+        queueParagraphScan(session, 'Translating updated content...');
+      } else {
+        armParagraphSettleTimer(session);
+      }
+    }
+  }
+
+  function startParagraphObserver(session) {
+    function hasRelevantParagraphTarget(target) {
+      if (!(target instanceof Element)) {
+        return false;
+      }
+
+      if (
+        target.closest('.weblang-translation') ||
+        target.closest('[data-weblang-processed]')
+      ) {
+        return false;
+      }
+
+      if (!TextSelector.isElementVisible(target)) {
+        return false;
+      }
+
+      if (TextSelector.isTranslatableText(target.textContent || '')) {
+        return true;
+      }
+
+      return TextSelector.getVisibleParagraphs(target).length > 0;
+    }
+
+    session.observer = new MutationObserver((mutations) => {
+      if (!paragraphSession || paragraphSession !== session || shouldStop || applyingTranslation) {
+        return;
+      }
+
+      const hasRelevantMutation = mutations.some((mutation) => {
+        if (mutation.type === 'attributes') {
+          return hasRelevantParagraphTarget(mutation.target);
+        }
+
+        return Array.from(mutation.addedNodes).some((node) => {
+          if (node instanceof Text) {
+            return hasRelevantParagraphTarget(node.parentElement);
+          }
+
+          return hasRelevantParagraphTarget(node);
+        });
+      });
+
+      if (hasRelevantMutation) {
+        queueParagraphScan(session, 'Translating updated content...');
+      }
+    });
+
+    session.observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: PARAGRAPH_MUTATION_ATTRIBUTES,
+    });
+
+    session.scrollHandler = () => {
+      if (!paragraphSession || paragraphSession !== session || shouldStop) {
+        return;
+      }
+
+      queueParagraphScan(session, 'Scanning newly visible paragraphs...');
+    };
+
+    session.resizeHandler = () => {
+      if (!paragraphSession || paragraphSession !== session || shouldStop) {
+        return;
+      }
+
+      queueParagraphScan(session, 'Scanning newly visible paragraphs...');
+    };
+
+    window.addEventListener('scroll', session.scrollHandler, { passive: true });
+    window.addEventListener('resize', session.resizeHandler);
+    armParagraphSettleTimer(session);
+  }
+
   async function translateFullPageMode(sourceLang, targetLang, onProgress) {
+    cleanupParagraphSession();
+    clearFullPageSettleTimer(fullPageSession);
     TextSelector.stopAllObservers();
     TextSelector.nodesInViewport.clear();
     fullPageSession = createFullPageSession(sourceLang, targetLang, onProgress);
@@ -777,11 +1228,26 @@ export const TranslationEngine = (() => {
       Tooltip.enable();
     }
 
+    const initialNodeSet = new Set(initialNodes);
+    const remainingNodes = allNodes.filter((node) => !initialNodeSet.has(node));
+    if (remainingNodes.length > 0) {
+      enqueueNodes(
+        fullPageSession,
+        remainingNodes,
+        'Prefetching remaining page content...',
+        { priority: 'low' }
+      );
+    } else {
+      armFullPageSettleTimer(fullPageSession);
+    }
+
     fullPageStartPending = false;
     updateProgress(
       translationData.progress.current,
       translationData.progress.total,
-      'Translation active. Scroll to continue or press Stop.'
+      remainingNodes.length > 0
+        ? 'Translation active. Prefetching remaining page...'
+        : 'Translation active. Scroll to continue or press Stop.'
     );
 
     return {
@@ -792,12 +1258,18 @@ export const TranslationEngine = (() => {
   }
 
   async function translateParagraphMode(sourceLang, targetLang, onProgress) {
-    const paragraphs = TextSelector.getVisibleParagraphs();
-    if (!paragraphs.length) {
+    clearFullPageSettleTimer(fullPageSession);
+    cleanupParagraphSession();
+    TextSelector.stopAllObservers();
+
+    const initialParagraphs = TextSelector.getVisibleParagraphs();
+    if (!initialParagraphs.length) {
       return { success: true, message: 'No content to translate' };
     }
 
+    paragraphSession = createParagraphSession(sourceLang, targetLang, onProgress);
     isTranslatingFlag = true;
+    isObserverTranslationActive = true;
     shouldStop = false;
     translationState = 'running';
     translationData = {
@@ -808,130 +1280,27 @@ export const TranslationEngine = (() => {
       mode: 'paragraph',
       progress: {
         current: 0,
-        total: paragraphs.length,
+        total: 0,
         message: 'Preparing paragraph translation...',
       },
     };
-    updateProgress(0, paragraphs.length, 'Preparing paragraph translation...');
+    updateProgress(0, 0, 'Preparing paragraph translation...');
 
-    let translated = 0;
-    const total = paragraphs.length;
-    const paraTexts = paragraphs.map((paragraph) => paragraph.textContent?.trim() || '');
-    const uncachedTexts = [];
-    const uncachedGroups = new Map();
-    const cachedResults = new Array(paraTexts.length).fill(null);
-
-    for (let i = 0; i < paraTexts.length; i++) {
-      const text = paraTexts[i];
-      if (!text) {
-        continue;
-      }
-
-      const cached = getCached(text, sourceLang, targetLang);
-      if (cached) {
-        cachedResults[i] = cached;
-        continue;
-      }
-
-      if (!uncachedGroups.has(text)) {
-        uncachedGroups.set(text, []);
-        uncachedTexts.push(text);
-      }
-      uncachedGroups.get(text).push(i);
-    }
-
-    for (let i = 0; i < paraTexts.length; i++) {
-      if (shouldStop) {
-        break;
-      }
-
-      if (!cachedResults[i]) {
-        continue;
-      }
-
-      await UI.injectTranslation(paragraphs[i], cachedResults[i], 'after');
-      TextSelector.markAsProcessed(paragraphs[i], paraTexts[i]);
-      translationData.originalTexts.push(paraTexts[i]);
-      translationData.translatedTexts.push(cachedResults[i]);
-      translated++;
-    }
-
-    if (translated > 0) {
-      onProgress?.(translated, total, `Applied ${translated} cached translations`);
-      updateProgress(translated, total, `Applied ${translated} cached translations`);
-    }
-
-    if (uncachedTexts.length > 0) {
-      const batches = packIntoBatches(uncachedTexts);
-      let textIndex = 0;
-
-      for (const batch of batches) {
-        if (shouldStop) {
-          break;
-        }
-
-        await yieldToMainThread();
-        onProgress?.(translated, total, 'Translating paragraphs...');
-        updateProgress(
-          translated,
-          total,
-          `Translating batch ${Math.ceil((textIndex + 1) / Math.max(1, batch.length))}/${batches.length}...`
-        );
-
-        const translations = await translateBatch(batch, sourceLang, targetLang);
-        let results = translations;
-
-        if (!translations || translations.every((translation) => !translation)) {
-          results = [];
-          for (const text of batch) {
-            if (shouldStop) {
-              break;
-            }
-            results.push(await translateSingle(text, sourceLang, targetLang));
-          }
-        }
-
-        setCacheBatch(batch, results, sourceLang, targetLang);
-
-        for (let i = 0; i < batch.length; i++) {
-          const translation = results[i];
-          if (!translation || translation === batch[i]) {
-            continue;
-          }
-
-          const indices = uncachedGroups.get(batch[i]) || [];
-          for (const globalIndex of indices) {
-            await UI.injectTranslation(paragraphs[globalIndex], translation, 'after');
-            TextSelector.markAsProcessed(paragraphs[globalIndex], batch[i]);
-            translationData.originalTexts.push(batch[i]);
-            translationData.translatedTexts.push(translation);
-            translated++;
-          }
-        }
-
-        textIndex += batch.length;
-        onProgress?.(translated, total, `Translated ${translated}/${total} paragraphs`);
-        updateProgress(translated, total, `Translated ${translated}/${total} paragraphs`);
-      }
-    }
-
-    if (shouldStop) {
-      resetTranslationState();
-      return createStoppedResult(
-        `Translation stopped after ${translated} of ${total} paragraphs`
-      );
-    }
-
-    resetTranslationState();
+    registerParagraphElements(paragraphSession, initialParagraphs);
+    startParagraphObserver(paragraphSession);
+    queueParagraphScan(paragraphSession, 'Translating visible paragraphs...');
 
     return {
       success: true,
-      message: `Translated ${translated} of ${total} paragraphs`,
+      keepAlive: true,
+      message: `Tracking ${initialParagraphs.length} visible paragraphs`,
     };
   }
 
   function restoreOriginalText() {
     isObserverTranslationActive = false;
+    cleanupParagraphSession();
+    clearFullPageSettleTimer(fullPageSession);
 
     if (fullPageSession?.mutationTimer) {
       clearTimeout(fullPageSession.mutationTimer);
@@ -1043,16 +1412,22 @@ export const TranslationEngine = (() => {
         translationData.mode === 'fullpage' &&
         !fullPageStartPending &&
         !!fullPageSession;
+      const wasPersistentParagraph =
+        translationData.mode === 'paragraph' &&
+        !!paragraphSession;
 
       shouldStop = true;
       isObserverTranslationActive = false;
       translationState = 'stopping';
+      cleanupParagraphSession();
+      clearFullPageSettleTimer(fullPageSession);
       if (fullPageSession?.mutationTimer) {
         clearTimeout(fullPageSession.mutationTimer);
       }
       TextSelector.stopAllObservers();
       if (fullPageSession) {
         fullPageSession.pendingNodes.length = 0;
+        fullPageSession.backgroundNodes.length = 0;
         fullPageSession.pendingSet.clear();
       }
       updateProgress(
@@ -1060,13 +1435,13 @@ export const TranslationEngine = (() => {
         translationData.progress.total,
         'Stopping translation...'
       );
-      if (wasPersistentFullPage) {
+      if (wasPersistentFullPage || wasPersistentParagraph) {
         fullPageSession = null;
         resetTranslationState();
       }
       return {
         success: true,
-        finalized: wasPersistentFullPage,
+        finalized: wasPersistentFullPage || wasPersistentParagraph,
         state: translationState,
       };
     },

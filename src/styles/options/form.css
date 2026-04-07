@@ -1,69 +1,15 @@
-.checkbox-label {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--sp-3);
-  cursor: pointer;
-  user-select: none;
-}
-
-.checkbox-label input[type="checkbox"] {
-  accent-color: var(--color-primary);
-  width: 18px;
-  height: 18px;
-  margin: 2px 0 0;
-  cursor: pointer;
-  flex: 0 0 auto;
-}
-
-.checkbox-label span    { display: block; min-width: 0; }
-.checkbox-label strong  { display: block; color: var(--text-options); font-size: 14.5px; letter-spacing: 0.1px; }
-.checkbox-label small   { margin-top: 4px; }
-
-.checkbox-card {
-  padding: 14px 15px;
-  border: 1px solid var(--border-options);
-  border-radius: var(--radius-lg);
-  background: rgba(255, 255, 255, 0.02);
-}
-
-/* ─── Callout row (blue info banner) ───────────────── */
-.callout-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 14px var(--sp-4);
-  margin-bottom: var(--sp-4);
-  border: 1px solid var(--color-info-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-info-muted);
-}
-
-.callout-row p {
-  margin: 4px 0 0;
-  color: var(--text-options-secondary);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-/* ─── Inline link button ────────────────────────────── */
-.inline-link-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  white-space: nowrap;
-  text-decoration: none;
-  padding: 10px 14px;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--color-info-border);
-  color: var(--color-info);
-  background: var(--color-info-muted);
-  font-size: 12px;
+/* ─── API label helper link ─────────────────────────── */
+.field-label-link {
+  color: var(--text-options);
+  text-decoration: underline;
+  text-decoration-color: var(--color-info);
+  text-underline-offset: 2px;
   font-weight: 700;
-  transition: background var(--transition-base);
 }
 
-.inline-link-btn:hover { background: rgba(59, 130, 246, 0.2); }
+.field-label-link:hover {
+  color: var(--color-info);
+}
 
 /* ─── Form labels & inputs ──────────────────────────── */
 form label {
@@ -71,6 +17,10 @@ form label {
   margin-bottom: 14px;
   font-weight: 600;
   color: var(--text-options);
+}
+
+form .switch-control {
+  margin-bottom: 0;
 }
 
 input[type="text"],
@@ -96,10 +46,10 @@ select {
 input[type="text"]:focus,
 input[type="password"]:focus,
 select:focus {
-  border-color: var(--color-info);
+  border-color: var(--focus-ring);
   outline: none;
   background: var(--surface-card);
-  box-shadow: 0 0 0 3px var(--color-info-muted);
+  box-shadow: 0 0 0 3px var(--focus-ring-muted);
 }
 
 input:disabled, select:disabled {
@@ -143,9 +93,9 @@ small {
 
 /* ─── Submit button ─────────────────────────────────── */
 button[type="submit"] {
-  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-dark));
-  color: #fff;
-  border: none;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  border: 1px solid var(--color-primary-border);
   border-radius: var(--radius-lg);
   padding: 14px 18px;
   font-size: 15px;
@@ -162,8 +112,8 @@ button[type="submit"] {
 button[type="submit"]:hover,
 button[type="submit"]:focus {
   transform: translateY(-1px);
-  filter: brightness(1.05);
-  box-shadow: 0 16px 28px rgba(34, 197, 94, 0.24);
+  filter: brightness(0.95);
+  box-shadow: 0 16px 28px var(--color-primary-muted);
 }
 
 /* ─── Saved message ─────────────────────────────────── */
@@ -183,9 +133,9 @@ button[type="submit"]:focus {
 
 /* ─── Test button ───────────────────────────────────── */
 .test-btn {
-  background: var(--color-info-muted);
-  color: var(--color-info);
-  border: 1px solid var(--color-info-border);
+  background: var(--color-primary-muted);
+  color: var(--color-primary-dark);
+  border: 1px solid var(--color-primary-border);
   padding: var(--sp-2) var(--sp-3);
   border-radius: var(--radius-md);
   font-size: 12px;
@@ -199,4 +149,4 @@ button[type="submit"]:focus {
     transform var(--transition-base);
 }
 
-.test-btn:hover  { background: rgba(59, 130, 246, 0.22);}
+  .test-btn:hover  { background: var(--color-primary); color: var(--color-primary-contrast); border-color: var(--color-primary-dark); }

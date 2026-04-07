@@ -439,6 +439,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
 
+      if (message.type === "PAGE_TRANSLATION_ACTIVE") {
+        const tabId = sender?.tab?.id;
+        await TranslationHistory.addEntry({
+          url: message.url || sender?.tab?.url || "",
+          title: message.title || sender?.tab?.title || "",
+          sourceLang: message.sourceLang || "auto",
+          targetLang: message.targetLang || "id",
+          mode: message.mode || "fullpage",
+          timestamp: new Date().toISOString(),
+          wordCount: message.wordCount || 0,
+        });
+        broadcastRuntimeEvent(RuntimeEvents.HISTORY_UPDATED, { tabId });
+        sendResponse({ success: true });
+        return;
+      }
+
       if (message.type === "PAGE_TRANSLATION_FINISHED") {
         const tabId = sender?.tab?.id;
         await stopKeepalive();

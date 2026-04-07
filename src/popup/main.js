@@ -48,6 +48,7 @@ async function initPopup() {
   populateLanguageSelect('targetLang', false);
 
   const services = {
+    getActiveTab,
     sendToContent,
     sendToBackground,
     ensureContentScript,

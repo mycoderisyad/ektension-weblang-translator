@@ -31,13 +31,17 @@ async function resolveActiveTab() {
   return null;
 }
 
-export function sendToContent(msg, timeout = 5000) {
+export function sendToContent(msg, timeout = 5000, tabId = null) {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       resolve({ success: false, error: 'Timeout waiting for content script response' });
     }, timeout);
 
-    resolveActiveTab().then((tab) => {
+    const tabResolver = tabId
+      ? Promise.resolve({ id: tabId })
+      : resolveActiveTab();
+
+    tabResolver.then((tab) => {
       if (!tab?.id) {
         clearTimeout(timer);
         resolve({ success: false, error: 'No active tab' });

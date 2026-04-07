@@ -28,6 +28,32 @@ export const TextSelector = (() => {
     '.cm-editor',
     '.CodeMirror',
   ];
+  const PARAGRAPH_TAGS = new Set([
+    'P',
+    'H1',
+    'H2',
+    'H3',
+    'H4',
+    'H5',
+    'H6',
+    'LI',
+    'TD',
+    'TH',
+    'BLOCKQUOTE',
+    'FIGCAPTION',
+    'SUMMARY',
+    'DT',
+    'DD',
+  ]);
+  const GENERIC_PARAGRAPH_TAGS = new Set([
+    'DIV',
+    'SECTION',
+    'ARTICLE',
+    'MAIN',
+    'ASIDE',
+    'BUTTON',
+    'LABEL',
+  ]);
 
   const RX_LETTER = /\p{L}/u;
 
@@ -455,39 +481,89 @@ export const TextSelector = (() => {
   }
 
   function getVisibleParagraphs(container = document.body) {
-    const selectors = [
-      'p',
-      'h1',
-      'h2',
-      'h3',
-      'h4',
-      'h5',
-      'h6',
-      'li',
-      'td',
-      'th',
-      'blockquote',
-      'figcaption',
-      'summary',
-      'dt',
-      'dd',
-    ];
-
     const elements = [];
-    for (const selector of selectors) {
-      const found = container.querySelectorAll(selector);
-      for (const element of found) {
-        if (!isValidForTranslation(element) || !isTranslatableText(element.textContent || '')) {
-          continue;
-        }
+    const seen = new Set();
 
-        if (element.nextElementSibling?.classList?.contains('weblang-translation')) {
-          continue;
-        }
-
-        elements.push(element);
+    function isParagraphLeafCandidate(element) {
+      if (!(element instanceof Element) || !isValidForTranslation(element)) {
+        return false;
       }
+
+      if (element.closest('.weblang-translation')) {
+        return false;
+      }
+
+      if (!isElementVisible(element)) {
+        return false;
+      }
+
+      if (element.nextElementSibling?.classList?.contains('weblang-translation')) {
+        return false;
+      }
+
+      if (element.querySelector?.('.weblang-translation, [data-weblang-processed]')) {
+        return false;
+      }
+
+      const text = element.textContent || '';
+      if (!isTranslatableText(text)) {
+        return false;
+      }
+
+      if (PARAGRAPH_TAGS.has(element.tagName)) {
+        return true;
+      }
+
+      if (!GENERIC_PARAGRAPH_TAGS.has(element.tagName)) {
+        return false;
+      }
+
+      const style = window.getComputedStyle(element);
+      if (style.display === 'inline' || style.display === 'contents') {
+        return false;
+      }
+
+      for (const child of Array.from(element.children)) {
+        if (!isValidForTranslation(child)) {
+          continue;
+        }
+
+        const childText = child.textContent || '';
+        if (!isTranslatableText(childText)) {
+          continue;
+        }
+
+        const childStyle = window.getComputedStyle(child);
+        const childIsBlockLike =
+          PARAGRAPH_TAGS.has(child.tagName) ||
+          GENERIC_PARAGRAPH_TAGS.has(child.tagName) ||
+          !['inline', 'contents'].includes(childStyle.display);
+
+        if (childIsBlockLike) {
+          return false;
+        }
+      }
+
+      return true;
     }
+
+    walkOpenRoots(container, (root) => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+      let current = walker.currentNode;
+
+      while (current) {
+        if (
+          current instanceof Element &&
+          !seen.has(current) &&
+          isParagraphLeafCandidate(current)
+        ) {
+          seen.add(current);
+          elements.push(current);
+        }
+
+        current = walker.nextNode();
+      }
+    });
 
     return elements;
   }

@@ -14,14 +14,13 @@ permalink: /changelog/
 
 This page lists user-facing updates for WebLang Translator. Versions refer to the extension package version.
 
-## 2.1.4
+## 2.2.4
 
 - Refreshed the popup and options experience with a warmer teal-and-orange visual system, updated controls, and more consistent settings layouts
 - Replaced checkbox-style toggles with clearer switch controls across the side panel and options page
 - Improved translation session handling so long-running page translations expose more reliable Stop and status behavior in the side panel
 - Expanded translation history updates while page translation is active to better support recent activity and history-based re-translation
 - Tuned full-page and paragraph translation flows to better handle dynamic content, dropdowns, and long pages
-- Simplified the release workflow so packaged releases use the version already defined in `manifest.json`
 
 ## 2.1.3
 

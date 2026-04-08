@@ -14,7 +14,7 @@ permalink: /changelog/
 
 This page lists user-facing updates for WebLang Translator. Versions refer to the extension package version.
 
-## 2.2.4
+## 2.2.5
 
 - Refreshed the popup and options experience with a warmer teal-and-orange visual system, updated controls, and more consistent settings layouts
 - Replaced checkbox-style toggles with clearer switch controls across the side panel and options page

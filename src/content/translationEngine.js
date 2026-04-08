@@ -1,16 +1,31 @@
 import { TextSelector } from './textSelector.js';
 import { UI } from './ui.js';
 import { Tooltip } from './tooltip.js';
+import {
+  translateBatchWithRetry,
+  translateSingle,
+} from './translationEngine/api.js';
+import { packIntoBatches } from './translationEngine/batching.js';
+import {
+  getCached,
+  setCacheBatch,
+  applySharedTranslation,
+} from './translationEngine/cache.js';
+import {
+  PARAGRAPH_SETTLE_MS,
+  createFullPageSession,
+  createParagraphSession,
+  clearSessionTimer,
+  clearFullPageSettleTimer,
+  clearParagraphTimers,
+} from './translationEngine/session.js';
 
 export const TranslationEngine = (() => {
-  const CACHE_PREFIX = 'wl_';
-  const BATCH_CHAR_LIMIT = 4500;
   const FULLPAGE_BUFFER_TOP_PX = 120;
   const FULLPAGE_BUFFER_BOTTOM_RATIO = 0.85;
-  const FULLPAGE_BATCH_NODE_LIMIT = 80;
+  const FULLPAGE_BATCH_NODE_LIMIT = 50;
   const FULLPAGE_MUTATION_DEBOUNCE_MS = 180;
   const PARAGRAPH_SCAN_DEBOUNCE_MS = 160;
-  const PARAGRAPH_SETTLE_MS = 2500;
   const PARAGRAPH_MUTATION_ATTRIBUTES = ['class', 'style', 'hidden', 'open', 'aria-expanded'];
 
   let isTranslatingFlag = false;
@@ -67,361 +82,6 @@ export const TranslationEngine = (() => {
     return new Promise((resolve) => setTimeout(resolve, 0));
   }
 
-  function getCacheKey(text, from, to) {
-    const str = `${from}_${to}_${text}`;
-    let h1 = 0xdeadbeef;
-    let h2 = 0x41c6ce57;
-
-    for (let i = 0; i < str.length; i++) {
-      const ch = str.charCodeAt(i);
-      h1 = Math.imul(h1 ^ ch, 2654435761);
-      h2 = Math.imul(h2 ^ ch, 1597334677);
-    }
-
-    h1 =
-      Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^
-      Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-    h2 =
-      Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^
-      Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-
-    const lo = h1 >>> 0;
-    const hi = (h2 >>> 0) & 0x1fffff;
-    return `${CACHE_PREFIX}${(hi * 4294967296 + lo).toString(36)}`;
-  }
-
-  function getCached(text, from, to) {
-    try {
-      return sessionStorage.getItem(getCacheKey(text, from, to));
-    } catch {
-      return null;
-    }
-  }
-
-  function setCache(text, from, to, translation) {
-    try {
-      sessionStorage.setItem(getCacheKey(text, from, to), translation);
-    } catch {
-      // Ignore storage quota issues.
-    }
-  }
-
-  function setCacheBatch(texts, translations, from, to) {
-    queueMicrotask(() => {
-      texts.forEach((text, index) => {
-        if (text && translations[index]) {
-          setCache(text, from, to, translations[index]);
-        }
-      });
-    });
-  }
-
-  function applySharedTranslation(entries, translation, applyFn) {
-    if (!translation || !entries?.length) {
-      return 0;
-    }
-
-    let applied = 0;
-    for (const entry of entries) {
-      if (entry.translation) {
-        continue;
-      }
-
-      entry.translation = translation;
-      if (applyFn(entry, translation)) {
-        applied++;
-      }
-    }
-
-    return applied;
-  }
-
-  function splitTextSmart(text, maxLen = BATCH_CHAR_LIMIT) {
-    if (!text || text.length <= maxLen) {
-      return [text];
-    }
-
-    if (typeof Intl !== 'undefined' && Intl.Segmenter) {
-      try {
-        const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
-        const segments = Array.from(segmenter.segment(text), ({ segment }) => segment).filter(Boolean);
-
-        if (segments.length > 1) {
-          const chunks = [];
-          let buffer = '';
-
-          for (const segment of segments) {
-            if (segment.length > maxLen) {
-              if (buffer) {
-                chunks.push(buffer);
-                buffer = '';
-              }
-              chunks.push(...splitByWords(segment, maxLen));
-              continue;
-            }
-
-            if ((buffer + segment).length > maxLen) {
-              if (buffer) {
-                chunks.push(buffer);
-              }
-              buffer = '';
-            }
-
-            buffer += segment;
-          }
-
-          if (buffer) {
-            chunks.push(buffer);
-          }
-
-          return chunks.filter((chunk) => chunk.trim().length > 0);
-        }
-      } catch {
-        // Fallback to regex splitting.
-      }
-    }
-
-    const sentences = text.split(/([.!?]+\s+)/);
-    const chunks = [];
-    let current = '';
-
-    for (const sentence of sentences) {
-      if ((current + sentence).length <= maxLen) {
-        current += sentence;
-        continue;
-      }
-
-      if (current) {
-        chunks.push(current.trim());
-      }
-
-      if (sentence.length > maxLen) {
-        chunks.push(...splitByWords(sentence, maxLen));
-        current = '';
-      } else {
-        current = sentence;
-      }
-    }
-
-    if (current) {
-      chunks.push(current.trim());
-    }
-
-    return chunks.filter((chunk) => chunk.length > 0);
-  }
-
-  function splitByWords(text, maxLen) {
-    const words = text.split(' ');
-    const chunks = [];
-    let current = '';
-
-    for (const word of words) {
-      if ((current + ' ' + word).length <= maxLen) {
-        current += (current ? ' ' : '') + word;
-        continue;
-      }
-
-      if (current) {
-        chunks.push(current);
-      }
-      current = word;
-    }
-
-    if (current) {
-      chunks.push(current);
-    }
-
-    return chunks;
-  }
-
-  function packIntoBatches(texts, maxChars = BATCH_CHAR_LIMIT) {
-    const batches = [];
-    let currentBatch = [];
-    let currentLen = 0;
-
-    for (const text of texts) {
-      if (text.length > maxChars) {
-        if (currentBatch.length) {
-          batches.push(currentBatch);
-          currentBatch = [];
-          currentLen = 0;
-        }
-        batches.push([text]);
-        continue;
-      }
-
-      if (currentLen + text.length > maxChars) {
-        if (currentBatch.length) {
-          batches.push(currentBatch);
-        }
-        currentBatch = [];
-        currentLen = 0;
-      }
-
-      currentBatch.push(text);
-      currentLen += text.length;
-    }
-
-    if (currentBatch.length) {
-      batches.push(currentBatch);
-    }
-
-    return batches;
-  }
-
-  async function translateBatch(texts, fromLang, toLang) {
-    if (!texts?.length) {
-      return [];
-    }
-
-    const separator = '\n\u200B\n';
-    const joinedText = texts.join(separator);
-
-    try {
-      const response = await new Promise((resolve) => {
-        chrome.runtime.sendMessage(
-          {
-            type: 'TRANSLATE_BATCH',
-            text: joinedText,
-            from: fromLang,
-            to: toLang,
-            count: texts.length,
-          },
-          (resp) => {
-            if (chrome.runtime.lastError) {
-              resolve({ success: false, error: chrome.runtime.lastError.message });
-              return;
-            }
-
-            resolve(resp || { success: false, error: 'No response' });
-          }
-        );
-      });
-
-      if (response.success && response.translations) {
-        const translated = response.translations;
-        const parts = translated.split(separator);
-
-        if (parts.length === texts.length) {
-          return parts;
-        }
-
-        if (parts.length === 1) {
-          const lines = translated.split('\n').filter((line) => line.trim());
-          if (lines.length === texts.length) {
-            return lines;
-          }
-
-          return [translated, ...Array(texts.length - 1).fill(null)];
-        }
-
-        return parts;
-      }
-    } catch (error) {
-      console.error('[TranslationEngine] Batch translation failed:', error);
-    }
-
-    return Array(texts.length).fill(null);
-  }
-
-  async function translateSingle(text, fromLang, toLang) {
-    if (!text || text.trim().length < 2) {
-      return null;
-    }
-
-    try {
-      const response = await new Promise((resolve) => {
-        chrome.runtime.sendMessage(
-          { type: 'TRANSLATE_TEXT', text: text.trim(), from: fromLang, to: toLang },
-          (resp) => {
-            if (chrome.runtime.lastError) {
-              resolve({ success: false });
-              return;
-            }
-
-            resolve(resp || { success: false });
-          }
-        );
-      });
-
-      if (
-        response.success &&
-        response.translation &&
-        response.translation !== text &&
-        response.translation.length > 0
-      ) {
-        return response.translation;
-      }
-    } catch (error) {
-      console.error('[TranslationEngine] Single translation failed:', error);
-    }
-
-    return null;
-  }
-
-  function createFullPageSession(sourceLang, targetLang, onProgress) {
-    return {
-      sourceLang,
-      targetLang,
-      onProgress,
-      knownNodes: new Set(),
-      pendingNodes: [],
-      backgroundNodes: [],
-      pendingSet: new Set(),
-      translatingNodes: new Set(),
-      translatedNodes: new WeakSet(),
-      failedNodes: new WeakSet(),
-      drainPromise: null,
-      mutationBuffer: [],
-      mutationTimer: null,
-      settleTimer: null,
-    };
-  }
-
-  function createParagraphSession(sourceLang, targetLang, onProgress) {
-    return {
-      sourceLang,
-      targetLang,
-      onProgress,
-      discoveredElements: new WeakSet(),
-      processingElements: new Set(),
-      observer: null,
-      scanTimer: null,
-      settleTimer: null,
-      scanInFlight: false,
-      scanQueued: false,
-      pendingMessage: 'Scanning visible paragraphs...',
-      scrollHandler: null,
-      resizeHandler: null,
-    };
-  }
-
-  function clearSessionTimer(timerId) {
-    if (timerId) {
-      clearTimeout(timerId);
-    }
-  }
-
-  function clearFullPageSettleTimer(session) {
-    if (!session) {
-      return;
-    }
-
-    clearSessionTimer(session.settleTimer);
-    session.settleTimer = null;
-  }
-
-  function clearParagraphTimers(session) {
-    if (!session) {
-      return;
-    }
-
-    clearSessionTimer(session.scanTimer);
-    clearSessionTimer(session.settleTimer);
-    session.scanTimer = null;
-    session.settleTimer = null;
-  }
-
   function cleanupParagraphSession(session = paragraphSession) {
     if (!session) {
       return;
@@ -465,20 +125,6 @@ export const TranslationEngine = (() => {
         translationData.progress.message || 'Preparing page translation...'
       );
     }
-  }
-
-  function hasFullPageWork(session) {
-    if (!session) {
-      return false;
-    }
-
-    return (
-      session.pendingNodes.length > 0 ||
-      session.backgroundNodes.length > 0 ||
-      session.translatingNodes.size > 0 ||
-      session.mutationBuffer.length > 0 ||
-      !!session.drainPromise
-    );
   }
 
   function armFullPageSettleTimer() {
@@ -541,9 +187,11 @@ export const TranslationEngine = (() => {
     { priority = 'high' } = {}
   ) {
     let added = 0;
+    let skipped = 0;
 
     for (const node of nodes) {
       if (!isQueueEligible(session, node)) {
+        skipped++;
         continue;
       }
 
@@ -759,13 +407,20 @@ export const TranslationEngine = (() => {
         );
       }
 
-      const translations = await translateBatch(batch, sourceLang, targetLang);
+      const translations = await translateBatchWithRetry(
+        batch,
+        sourceLang,
+        targetLang,
+        3,
+        () => shouldStop
+      );
       if (shouldStop) {
         break;
       }
       let results = translations;
 
-      if (!translations || translations.every((translation) => !translation)) {
+      const hasAnyResult = translations && translations.some((t) => t !== null && t !== undefined);
+      if (!hasAnyResult) {
         results = [];
         for (const text of batch) {
           if (shouldStop) {
@@ -925,13 +580,20 @@ export const TranslationEngine = (() => {
           `Translating visible paragraph batch ${batchIndex + 1}/${batches.length}...`
         );
 
-        const translations = await translateBatch(batch, sourceLang, targetLang);
+        const translations = await translateBatchWithRetry(
+          batch,
+          sourceLang,
+          targetLang,
+          3,
+          () => shouldStop
+        );
         if (shouldStop) {
           break;
         }
         let results = translations;
 
-        if (!translations || translations.every((translation) => !translation)) {
+        const hasAnyResult = translations && translations.some((t) => t !== null && t !== undefined);
+        if (!hasAnyResult) {
           results = [];
           for (const text of batch) {
             if (shouldStop) {
@@ -1005,6 +667,16 @@ export const TranslationEngine = (() => {
         session.scanInFlight ||
         session.scanQueued
       ) {
+        // Re-arm the timer if there's still work in progress
+        if (session.scanInFlight || session.scanQueued) {
+          armParagraphSettleTimer(session);
+        }
+        return;
+      }
+
+      // Check if there are elements still being processed
+      if (session.processingElements && session.processingElements.size > 0) {
+        armParagraphSettleTimer(session);
         return;
       }
 
@@ -1152,6 +824,7 @@ export const TranslationEngine = (() => {
     fullPageStartPending = true;
 
     const allNodes = TextSelector.collectAndImport();
+    
     if (!allNodes.length) {
       fullPageStartPending = false;
       resetTranslationState();
@@ -1230,6 +903,7 @@ export const TranslationEngine = (() => {
 
     const initialNodeSet = new Set(initialNodes);
     const remainingNodes = allNodes.filter((node) => !initialNodeSet.has(node));
+
     if (remainingNodes.length > 0) {
       enqueueNodes(
         fullPageSession,
@@ -1263,6 +937,7 @@ export const TranslationEngine = (() => {
     TextSelector.stopAllObservers();
 
     const initialParagraphs = TextSelector.getVisibleParagraphs();
+
     if (!initialParagraphs.length) {
       return { success: true, message: 'No content to translate' };
     }
@@ -1447,7 +1122,5 @@ export const TranslationEngine = (() => {
     },
     getTranslationData: () => translationData,
     getState: () => translationState,
-    detectLanguage,
-    splitTextSmart,
   };
 })();

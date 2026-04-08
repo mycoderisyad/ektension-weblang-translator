@@ -10,46 +10,57 @@ WebLang Translator is a Chrome Extension (Manifest V3) for web page translation 
 
 ```
 src/
-├── background/         # Service worker & backend logic
-│   ├── main.js         # Service worker entry: context menus, commands, message routing
-│   ├── translator.js   # Translation orchestration (batch, cache, rate-limit)
-│   ├── providers.js    # Translation provider implementations (Google, Microsoft, etc.)
-│   ├── aiService.js    # Gemini AI integration (summarize, analyze, custom prompt)
-│   └── export.js       # Export translations (TXT, CSV, JSON)
-├── content/            # Content scripts injected into web pages
-│   ├── main.js         # Content script entry: message handling, orchestration
-│   ├── translationEngine.js  # Full-page & partial translation engine with batching
-│   ├── textSelector.js # Text selection detection and handling
-│   ├── quickTranslate.js     # Quick-translate floating widget
-│   ├── tooltip.js      # Mouse-over tooltip for showing original text
-│   ├── aiPopup.js      # AI analysis popup overlay
-│   ├── tts.js          # Text-to-Speech playback
-│   ├── ui.js           # Content script UI helpers (progress bar, banners)
-│   └── domUtils.js     # DOM utility functions
-├── common/             # Shared modules used by both background & content
-│   ├── languages.js    # Supported language list
-│   ├── storage.js      # Chrome storage wrappers
-│   ├── history.js      # Translation history management
-│   ├── themeController.js    # Dark/light theme toggling
-│   ├── featureFlags.js # Feature flag constants
-│   ├── rateLimiter.js  # API rate limiter
-│   ├── runtimeEvents.js      # Chrome runtime event helpers
-│   └── geminiTts.js    # Gemini TTS integration
-├── popup/              # Side panel / popup UI (HTML + JS)
-├── options/            # Options/settings page (HTML + JS)
-└── styles/             # CSS stylesheets
+├── background/              # Service worker & backend logic
+│   ├── main.js              # Service worker entry: context menus, commands, message routing
+│   ├── translator.js        # Translation orchestration (batch, cache, rate-limit)
+│   ├── providers.js         # Translation provider implementations (Google, Microsoft, etc.)
+│   ├── aiService.js         # Gemini AI integration (summarize, analyze, custom prompt)
+│   └── export.js            # Export translations (TXT, CSV, JSON)
+├── content/                 # Content scripts injected into web pages
+│   ├── main.js              # Content script entry: message handling, orchestration
+│   ├── translationEngine.js # Full-page & partial translation engine with batching
+│   ├── translationEngine/   # Modular translation components
+│   │   ├── cache.js         # Translation cache (sessionStorage)
+│   │   ├── batching.js      # Text batching & splitting
+│   │   ├── api.js           # Backend communication with timeout/retry
+│   │   └── session.js       # Session management
+│   ├── textSelector.js      # Text selection detection and handling
+│   ├── siteAdapters/        # Site-specific DOM handling
+│   │   ├── index.js         # Auto-detect & load adapter
+│   │   ├── wikipedia.js     # Wikipedia/MediaWiki adapter
+│   │   ├── medium.js        # Medium adapter (template)
+│   │   ├── twitter.js       # Twitter/X adapter (template)
+│   │   └── default.js       # Generic fallback
+│   ├── quickTranslate.js    # Quick-translate floating widget
+│   ├── tooltip.js           # Mouse-over tooltip for showing original text
+│   ├── aiPopup.js           # AI analysis popup overlay
+│   ├── tts.js               # Text-to-Speech playback
+│   ├── ui.js                # Content script UI helpers (progress bar, banners)
+│   └── domUtils.js          # DOM utility functions
+├── common/                  # Shared modules used by both background & content
+│   ├── languages.js         # Supported language list
+│   ├── storage.js           # Chrome storage wrappers
+│   ├── history.js           # Translation history management
+│   ├── themeController.js   # Dark/light theme toggling
+│   ├── featureFlags.js      # Feature flag constants
+│   ├── rateLimiter.js       # API rate limiter
+│   ├── runtimeEvents.js     # Chrome runtime event helpers
+│   └── geminiTts.js         # Gemini TTS integration
+├── popup/                   # Side panel / popup UI (HTML + JS)
+├── options/                 # Options/settings page (HTML + JS)
+└── styles/                  # CSS stylesheets
 ```
 
 Key files at root:
-- `manifest.json` — Extension manifest (Manifest V3), defines permissions, commands, content scripts
-- `build.mjs` — esbuild build script (bundles `src/` → `build/`)
-- `package.json` — NPM config; only dev dependency is `esbuild`
+- `manifest.json` - Extension manifest (Manifest V3), defines permissions, commands, content scripts
+- `build.mjs` - esbuild build script (bundles `src/` to `build/`)
+- `package.json` - NPM config; only dev dependency is `esbuild`
 
 ### Build and Dev
 
-- `npm run build` — one-shot production build to `build/`
-- `npm run dev` (or `npm run watch`) — esbuild watch mode with live rebuilds
-- `npm run clean` — removes `build/`
+- `npm run build` - one-shot production build to `build/`
+- `npm run dev` (or `npm run watch`) - esbuild watch mode with live rebuilds
+- `npm run clean` - removes `build/`
 
 ### Testing in Chrome
 
@@ -72,6 +83,7 @@ There is no automated test suite. Manual testing requires:
 - **Dark/light theme** toggle in the side panel
 - **Translation history** and export (TXT, CSV, JSON)
 - **Translation caching** and rate limiting for API efficiency
+- **Site-specific adapters** for Wikipedia, Medium, Twitter (modular architecture)
 
 ### Lint / Formatting
 
@@ -98,5 +110,6 @@ The `docs/` folder is configured for GitHub Pages via Jekyll (cayman theme). The
 - The extension uses `chrome.*` APIs that only work inside a Chromium browser extension context; content scripts and background service worker cannot be tested outside Chrome.
 - `npm run dev` runs esbuild in watch mode and does not exit; it must be backgrounded or run in a separate terminal.
 - The AI model name is user-configurable in the settings page; do not hardcode model names in `aiService.js`.
-- Full-page translation uses batching to avoid browser lag — changes to batch size or concurrency in `translationEngine.js` should be tested carefully on large pages.
+- Full-page translation uses batching to avoid browser lag. Changes to batch size or concurrency in `translationEngine.js` should be tested carefully on large pages.
 - The release workflow auto-bumps the patch version; do not manually bump the version in `manifest.json` before pushing to `main`.
+- Site adapters in `siteAdapters/` handle site-specific DOM quirks. Add new adapters for sites with unusual DOM structures.

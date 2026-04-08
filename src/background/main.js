@@ -503,8 +503,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       // ----- Batch translation -----
       if (message.type === "TRANSLATE_BATCH") {
-        const SEPARATOR = "\n\u200B\n";
-        const texts = message.text.split(SEPARATOR);
+        const separator = message.separator || "\n\u200B\n";
+        const texts = message.text.split(separator);
         const results = await UniversalTranslator.translateBatch({
           texts,
           from: message.from,
@@ -512,8 +512,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           provider,
           apiKeys,
           useFreeMode: apiKeys.useFreeMode !== false,
+          separator,
         });
-        if (results?.length > 0) {
+
+        const hasResults = results && results.some(r => r !== null && r !== undefined);
+        if (hasResults) {
           addApiLog({
             type: "TRANSLATE_BATCH",
             provider,
@@ -524,7 +527,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           });
           sendResponse({
             success: true,
-            translations: results.join(SEPARATOR),
+            translations: results.join(separator),
             detectedLang: "auto",
             count: texts.length,
           });

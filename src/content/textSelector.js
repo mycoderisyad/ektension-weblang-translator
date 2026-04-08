@@ -1,6 +1,12 @@
 // Text selection and DOM collection utilities.
 
+import * as SiteAdapters from './siteAdapters/index.js';
+
 export const TextSelector = (() => {
+  // ============================================================
+  // CONFIGURATION
+  // ============================================================
+  
   const SKIP_TAGS = [
     'SCRIPT',
     'STYLE',
@@ -28,6 +34,7 @@ export const TextSelector = (() => {
     '.cm-editor',
     '.CodeMirror',
   ];
+  
   const PARAGRAPH_TAGS = new Set([
     'P',
     'H1',
@@ -44,7 +51,10 @@ export const TextSelector = (() => {
     'SUMMARY',
     'DT',
     'DD',
+    'CAPTION',
+    'CITE',
   ]);
+  
   const GENERIC_PARAGRAPH_TAGS = new Set([
     'DIV',
     'SECTION',
@@ -53,7 +63,12 @@ export const TextSelector = (() => {
     'ASIDE',
     'BUTTON',
     'LABEL',
+    'SPAN',
   ]);
+
+  // ============================================================
+  // STATE
+  // ============================================================
 
   const RX_LETTER = /\p{L}/u;
 
@@ -206,32 +221,47 @@ export const TextSelector = (() => {
   function collectNodes(rootElem = document.body) {
     const nodes = new Set();
 
-    walkOpenRoots(rootElem, (root) => {
+    // Use site adapter to get the best content root
+    let targetRoot = rootElem;
+    if (rootElem === document.body) {
+      targetRoot = SiteAdapters.getContentRoot(rootElem);
+    }
+
+    const createNodeFilter = () => ({
+      acceptNode: (node) => {
+        if (node instanceof Text) {
+          const parent = node.parentElement;
+          if (!parent || !isValidForTranslation(parent)) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          // Check site-specific skip rules
+          if (SiteAdapters.shouldSkipElement(parent)) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          return isTranslatableText(node.textContent || '')
+            ? NodeFilter.FILTER_ACCEPT
+            : NodeFilter.FILTER_REJECT;
+        }
+
+        if (node instanceof Element) {
+          if (SKIP_TAGS.includes(node.tagName) || !isValidForTranslation(node)) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          // Check site-specific skip rules
+          if (SiteAdapters.shouldSkipElement(node)) {
+            return NodeFilter.FILTER_REJECT;
+          }
+        }
+
+        return NodeFilter.FILTER_SKIP;
+      },
+    });
+
+    walkOpenRoots(targetRoot, (root) => {
       const walker = document.createTreeWalker(
         root,
         NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
-        {
-          acceptNode: (node) => {
-            if (node instanceof Text) {
-              const parent = node.parentElement;
-              if (!parent || !isValidForTranslation(parent)) {
-                return NodeFilter.FILTER_REJECT;
-              }
-
-              return isTranslatableText(node.textContent || '')
-                ? NodeFilter.FILTER_ACCEPT
-                : NodeFilter.FILTER_REJECT;
-            }
-
-            if (node instanceof Element) {
-              if (SKIP_TAGS.includes(node.tagName) || !isValidForTranslation(node)) {
-                return NodeFilter.FILTER_REJECT;
-              }
-            }
-
-            return NodeFilter.FILTER_SKIP;
-          },
-        }
+        createNodeFilter()
       );
 
       let current = walker.currentNode;
@@ -242,6 +272,25 @@ export const TextSelector = (() => {
         current = walker.nextNode();
       }
     });
+
+    // If targeted root found no nodes, try the full body as fallback
+    if (nodes.size === 0 && targetRoot !== rootElem) {
+      walkOpenRoots(rootElem, (root) => {
+        const walker = document.createTreeWalker(
+          root,
+          NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+          createNodeFilter()
+        );
+
+        let current = walker.currentNode;
+        while (current) {
+          if (current instanceof Text) {
+            nodes.add(current);
+          }
+          current = walker.nextNode();
+        }
+      });
+    }
 
     return Array.from(nodes);
   }
@@ -281,7 +330,21 @@ export const TextSelector = (() => {
     }
 
     const rect = element.getBoundingClientRect();
+    // Allow elements with zero dimensions if they're connected and visible
+    // This helps with Wikipedia's lazy-loaded content
     if (rect.width === 0 && rect.height === 0) {
+      // Check if any parent has dimensions (element might be inside a visible container)
+      let parent = element.parentElement;
+      while (parent && parent !== document.body) {
+        const parentRect = parent.getBoundingClientRect();
+        if (parentRect.width > 0 && parentRect.height > 0) {
+          // Parent is visible, use parent's position
+          return parentRect.bottom >= -options.bufferTopPx && 
+                 parentRect.top <= window.innerHeight + (options.bufferBottomPx ?? 
+                   Math.round(window.innerHeight * (options.bufferBottomRatio ?? 0.75)));
+        }
+        parent = parent.parentElement;
+      }
       return false;
     }
 
@@ -484,6 +547,9 @@ export const TextSelector = (() => {
     const elements = [];
     const seen = new Set();
 
+    // Detect Wikipedia-like sites that need special handling
+    const isWikipediaLike = !!document.querySelector('.mw-parser-output, .mw-body, #mw-content-text');
+
     function isParagraphLeafCandidate(element) {
       if (!(element instanceof Element) || !isValidForTranslation(element)) {
         return false;
@@ -510,6 +576,27 @@ export const TextSelector = (() => {
         return false;
       }
 
+      // For Wikipedia and similar sites, be more lenient with paragraph detection
+      if (isWikipediaLike) {
+        // Accept standard paragraph tags immediately
+        if (PARAGRAPH_TAGS.has(element.tagName)) {
+          return true;
+        }
+        
+        // For Wikipedia, check if element is inside the main content area
+        const isInContent = element.closest('.mw-parser-output, .mw-body-content, #mw-content-text, #bodyContent');
+        if (isInContent && element.tagName === 'DIV') {
+          // Check if this div has substantial text content
+          const directTextLength = Array.from(element.childNodes)
+            .filter(n => n.nodeType === Node.TEXT_NODE)
+            .reduce((sum, n) => sum + (n.textContent?.trim().length || 0), 0);
+          
+          if (directTextLength > 20) {
+            return true;
+          }
+        }
+      }
+
       if (PARAGRAPH_TAGS.has(element.tagName)) {
         return true;
       }
@@ -523,6 +610,7 @@ export const TextSelector = (() => {
         return false;
       }
 
+      // More lenient child checking - only reject if child is a known block container
       for (const child of Array.from(element.children)) {
         if (!isValidForTranslation(child)) {
           continue;
@@ -533,13 +621,16 @@ export const TextSelector = (() => {
           continue;
         }
 
+        // Only reject if child is definitely a block-level paragraph container
+        if (PARAGRAPH_TAGS.has(child.tagName) && child.tagName !== 'SPAN') {
+          return false;
+        }
+        
+        // Check computed style for block-level display
         const childStyle = window.getComputedStyle(child);
-        const childIsBlockLike =
-          PARAGRAPH_TAGS.has(child.tagName) ||
-          GENERIC_PARAGRAPH_TAGS.has(child.tagName) ||
-          !['inline', 'contents'].includes(childStyle.display);
-
-        if (childIsBlockLike) {
+        const isBlock = ['block', 'flex', 'grid', 'table'].includes(childStyle.display);
+        
+        if (isBlock && GENERIC_PARAGRAPH_TAGS.has(child.tagName) && child.tagName !== 'SPAN') {
           return false;
         }
       }
@@ -547,7 +638,16 @@ export const TextSelector = (() => {
       return true;
     }
 
-    walkOpenRoots(container, (root) => {
+    // For Wikipedia and similar MediaWiki sites, target the main content area
+    let targetContainer = container;
+    if (container === document.body) {
+      const wikiContent = document.querySelector('.mw-parser-output, #mw-content-text, .mw-body-content');
+      if (wikiContent) {
+        targetContainer = wikiContent;
+      }
+    }
+
+    walkOpenRoots(targetContainer, (root) => {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
       let current = walker.currentNode;
 
@@ -564,6 +664,27 @@ export const TextSelector = (() => {
         current = walker.nextNode();
       }
     });
+
+    // If targeted container found nothing, fall back to full container
+    if (elements.length === 0 && targetContainer !== container) {
+      walkOpenRoots(container, (root) => {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+        let current = walker.currentNode;
+
+        while (current) {
+          if (
+            current instanceof Element &&
+            !seen.has(current) &&
+            isParagraphLeafCandidate(current)
+          ) {
+            seen.add(current);
+            elements.push(current);
+          }
+
+          current = walker.nextNode();
+        }
+      });
+    }
 
     return elements;
   }

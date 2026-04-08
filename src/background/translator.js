@@ -1,13 +1,14 @@
 import { TranslateProvider } from './providers.js';
 
 export const UniversalTranslator = (() => {
-  const PROVIDER_TIMEOUT_MS = 10000;
+  const PROVIDER_TIMEOUT_MS = 15000;
+  const DEFAULT_BATCH_SEPARATOR = '\n\u200B\n';
 
-  function withTimeout(promise, providerName) {
+  function withTimeout(promise, providerName, timeoutMs = PROVIDER_TIMEOUT_MS) {
     return Promise.race([
       promise,
       new Promise((_, reject) => {
-        setTimeout(() => reject(new Error(`${providerName} request timed out after ${PROVIDER_TIMEOUT_MS}ms`)), PROVIDER_TIMEOUT_MS);
+        setTimeout(() => reject(new Error(`${providerName} request timed out after ${timeoutMs}ms`)), timeoutMs);
       })
     ]);
   }
@@ -57,10 +58,12 @@ export const UniversalTranslator = (() => {
   }
 
   // Batch translate function — uses Google's batch endpoint for faster multi-text translation
-  async function translateBatch({ texts, from = 'auto', to = 'id', provider, apiKeys, useFreeMode }) {
+  async function translateBatch({ texts, from = 'auto', to = 'id', provider, apiKeys, useFreeMode, separator }) {
     if (!texts || !Array.isArray(texts) || texts.length === 0) {
       return [];
     }
+
+    const batchSeparator = separator || DEFAULT_BATCH_SEPARATOR;
 
     // Try batch API first (Google free batch)
     if (useFreeMode || !apiKeys?.googleKey) {
@@ -73,8 +76,43 @@ export const UniversalTranslator = (() => {
           return batchResult;
         }
       } catch (err) {
-        console.error('[Translator] Batch API failed, falling back to sequential:', err);
+        console.warn('[Translator] Batch API failed, falling back to joined:', err?.message || err);
       }
+    }
+
+    // Fallback #2: translate all batch text in a single request, then split.
+    // This is more resilient on long article pages where provider-specific
+    // multi-q endpoints can fail intermittently.
+    try {
+      const joined = texts.join(batchSeparator);
+      const joinedResult = await translate({
+        text: joined,
+        from,
+        to,
+        provider,
+        apiKeys,
+        useFreeMode,
+      });
+
+      const translatedJoined = joinedResult?.text;
+      if (translatedJoined && translatedJoined !== joined) {
+        const split = translatedJoined.split(batchSeparator);
+        if (split.length === texts.length) {
+          return split;
+        }
+        // If split length doesn't match, try to salvage what we can
+        if (split.length > 0) {
+          console.warn(`[Translator] Batch split mismatch: expected ${texts.length}, got ${split.length}`);
+          // Return what we have, pad with nulls if needed
+          const result = split.slice(0, texts.length);
+          while (result.length < texts.length) {
+            result.push(null);
+          }
+          return result;
+        }
+      }
+    } catch (err) {
+      console.warn('[Translator] Joined batch fallback failed:', err?.message || err);
     }
 
     // Fallback: translate one by one
@@ -82,9 +120,9 @@ export const UniversalTranslator = (() => {
     for (const text of texts) {
       try {
         const result = await translate({ text, from, to, provider, apiKeys, useFreeMode });
-        results.push(result?.text || text);
+        results.push(result?.text || null);
       } catch {
-        results.push(text); // Return original on failure
+        results.push(null);
       }
     }
     return results;

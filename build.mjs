@@ -9,7 +9,6 @@ async function copyStaticFiles() {
   await mkdir('build/assets', { recursive: true });
 
   await copyFile('manifest.json', 'build/manifest.json');
-  // HTML files now live in src/ — copy from there
   await copyFile('src/popup/popup.html', 'build/popup/popup.html');
   await copyFile('src/options/options.html', 'build/options/options.html');
 
@@ -58,5 +57,4 @@ run().catch((e) => {
   console.error(e);
   process.exit(1);
 });
-
 

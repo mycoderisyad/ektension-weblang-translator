@@ -18,7 +18,7 @@ export const UI = (() => {
     // Inline style update with !important via CSS rule for stronger override
     const styleId = 'weblang-translation-color-override';
     let styleTag = document.getElementById(styleId);
-    const css = `.weblang-translation{color:${colorScheme.color} !important;background:${colorScheme.bg} !important;border:2px dashed ${colorScheme.border} !important;border-radius:6px !important;box-shadow:0 2px 4px rgba(0,0,0,.05) !important;}`;
+    const css = `.weblang-translation{color:${colorScheme.color} !important;background:${colorScheme.bg} !important;border:2px dashed ${colorScheme.border} !important;border-radius:6px !important;box-shadow:0 2px 4px rgba(0,0,0,.05) !important;writing-mode:horizontal-tb !important;direction:inherit !important;box-sizing:border-box !important;max-width:min(100%,50vw) !important;overflow-wrap:anywhere !important;word-break:break-word !important;min-width:0 !important;}`;
     if (!styleTag) {
       styleTag = document.createElement('style');
       styleTag.id = styleId;
@@ -43,6 +43,58 @@ export const UI = (() => {
     });
   }
 
+  /**
+   * When the anchor shares a row flex or grid parent, a naive flex item becomes a narrow
+   * column (vertical text). Force a full row so the translation sits below the row content.
+   * @param {boolean} insertedAfterRow - translation node was placed after the whole flex row (see injectTranslation).
+   */
+  function applyParagraphSiblingLayout(div, anchorElement, insertedAfterRow = false) {
+    if (insertedAfterRow) {
+      div.style.setProperty('width', '100%', 'important');
+      div.style.setProperty('max-width', 'min(100%, 50vw)', 'important');
+      return;
+    }
+
+    const rowParent = anchorElement.parentElement;
+    if (!rowParent) {
+      return;
+    }
+    const ps = window.getComputedStyle(rowParent);
+    if (ps.display === 'grid') {
+      div.style.setProperty('grid-column', '1 / -1', 'important');
+      div.style.setProperty('width', '100%', 'important');
+      div.style.setProperty('max-width', 'min(100%, 50vw)', 'important');
+      return;
+    }
+    if (ps.display !== 'flex' && ps.display !== 'inline-flex') {
+      return;
+    }
+    const dir = ps.flexDirection;
+    if (dir !== 'row' && dir !== 'row-reverse') {
+      return;
+    }
+    div.style.setProperty('flex', '1 1 100%', 'important');
+    div.style.setProperty('min-width', '100%', 'important');
+    div.style.setProperty('max-width', 'min(100%, 50vw)', 'important');
+    div.style.setProperty('width', '100%', 'important');
+    div.style.setProperty('box-sizing', 'border-box', 'important');
+  }
+
+  function getMultiChildFlexRowParent(element) {
+    const fp = element.parentElement;
+    if (!fp) {
+      return null;
+    }
+    const ps = window.getComputedStyle(fp);
+    const isRow =
+      (ps.display === 'flex' || ps.display === 'inline-flex') &&
+      (ps.flexDirection === 'row' || ps.flexDirection === 'row-reverse');
+    if (isRow && fp.children.length > 1) {
+      return fp;
+    }
+    return null;
+  }
+
   async function injectTranslation(element, translation, mode = 'after') {
     if (!translation || translation.length < 2) return;
     if (!element || !element.parentNode) return;
@@ -52,15 +104,29 @@ export const UI = (() => {
     if (mode === 'after') {
       // Mode after: inject translation sebagai element terpisah
       if (element.nextElementSibling?.classList.contains('weblang-translation')) {
-        element.nextElementSibling.textContent = translation; return;
+        element.nextElementSibling.textContent = translation;
+        applyParagraphSiblingLayout(element.nextElementSibling, element, false);
+        return;
       }
       const div = document.createElement('div');
       div.className = 'weblang-translation';
-      div.style.cssText = `margin:6px 0 10px 0;padding:8px 12px;color:${colorScheme.color};background:${colorScheme.bg};border:2px dashed ${colorScheme.border};border-radius:8px;display:block;line-height:1.55;box-shadow:0 2px 4px rgba(0,0,0,.05);`;
+      div.style.cssText = `margin:8px 0 12px 0;padding:10px 14px;color:${colorScheme.color};background:${colorScheme.bg};border:2px dashed ${colorScheme.border};border-radius:8px;display:block;line-height:1.55;box-shadow:0 2px 4px rgba(0,0,0,.05);writing-mode:horizontal-tb;direction:inherit;box-sizing:border-box;max-width:min(100%,50vw);overflow-wrap:anywhere;word-break:break-word;min-width:0;`;
       div.textContent = translation;
+      const flexRowParent = getMultiChildFlexRowParent(element);
+      const insertAfterWholeRow = !!(flexRowParent?.parentNode);
+      applyParagraphSiblingLayout(div, element, insertAfterWholeRow);
       try {
-        const parent = element.parentNode || element.closest('p, div, section, article') || document.body;
-        element.nextSibling ? parent.insertBefore(div, element.nextSibling) : parent.appendChild(div);
+        if (insertAfterWholeRow) {
+          const outer = flexRowParent.parentNode;
+          if (outer) {
+            flexRowParent.nextSibling
+              ? outer.insertBefore(div, flexRowParent.nextSibling)
+              : outer.appendChild(div);
+          }
+        } else {
+          const parent = element.parentNode || element.closest('p, div, section, article') || document.body;
+          element.nextSibling ? parent.insertBefore(div, element.nextSibling) : parent.appendChild(div);
+        }
       } catch { element.textContent = translation; }
     } else {
       // ⚡ FULL PAGE MODE: HANYA ganti text, TANPA background/highlight seperti Chrome

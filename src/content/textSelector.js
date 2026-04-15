@@ -132,6 +132,39 @@ export const TextSelector = (() => {
     return true;
   }
 
+  /**
+   * Reject stylesheet-like strings (injected widgets, zoid, style blocks rendered as text).
+   * Keeps normal prose that only mentions a CSS keyword.
+   */
+  function isLikelyCssOrStylesheetLikeText(text) {
+    const t = text.trim();
+    if (t.length < 60) {
+      return false;
+    }
+
+    if (/zoid-[a-z0-9_-]+/i.test(t) && (/[{};]/.test(t) || /:\s*[^;\n]+;/.test(t))) {
+      return true;
+    }
+
+    const openB = (t.match(/\{/g) || []).length;
+    const closeB = (t.match(/\}/g) || []).length;
+    const semis = (t.match(/;/g) || []).length;
+    if (openB >= 2 && closeB >= 2 && semis >= 4) {
+      return true;
+    }
+    if (openB >= 1 && closeB >= 1 && semis >= 5 && /[.#][a-zA-Z0-9_-]+\s*\{/.test(t)) {
+      return true;
+    }
+    const propLike = (t.match(/[a-zA-Z][a-zA-Z0-9-]*\s*:/g) || []).length;
+    if (semis >= 10 && propLike >= 8) {
+      return true;
+    }
+    if (/@(media|keyframes|import|supports|charset)\b/i.test(t) && openB >= 1) {
+      return true;
+    }
+    return false;
+  }
+
   function isTranslatableText(text) {
     if (!text || typeof text !== 'string') {
       return false;
@@ -151,6 +184,10 @@ export const TextSelector = (() => {
     }
 
     if (/^\w+\.(js|css|html|php|json|xml)$/i.test(trimmed)) {
+      return false;
+    }
+
+    if (isLikelyCssOrStylesheetLikeText(trimmed)) {
       return false;
     }
 
@@ -322,6 +359,71 @@ export const TextSelector = (() => {
       importNode(node);
     });
     return nodes;
+  }
+
+  /**
+   * Full-page mode: placeholders and aria-label are not Text nodes; translate them separately.
+   */
+  function collectTranslatableAttributeJobs(rootElem = document.body) {
+    const jobs = [];
+    const seen = new Set();
+
+    let targetRoot = rootElem;
+    if (rootElem === document.body) {
+      targetRoot = SiteAdapters.getContentRoot(rootElem);
+    }
+
+    function consider(el, attrName, value) {
+      const trimmed = (value || '').trim();
+      if (!trimmed || !isTranslatableText(trimmed)) {
+        return;
+      }
+      if (!isValidForTranslation(el) || SiteAdapters.shouldSkipElement(el)) {
+        return;
+      }
+      if (!isElementVisible(el)) {
+        return;
+      }
+      const dedupeKey = `${attrName}\0${el}`;
+      if (seen.has(dedupeKey)) {
+        return;
+      }
+      seen.add(dedupeKey);
+      jobs.push({ element: el, attributeName: attrName, text: trimmed });
+    }
+
+    function scanRoot(root) {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+      let current = walker.currentNode;
+      while (current) {
+        if (current instanceof Element) {
+          if (isValidForTranslation(current) && !SiteAdapters.shouldSkipElement(current)) {
+            if (current.hasAttribute('placeholder')) {
+              consider(current, 'placeholder', current.getAttribute('placeholder'));
+            }
+            const aria = current.getAttribute('aria-label');
+            if (
+              aria &&
+              (current.tagName === 'BUTTON' ||
+                current.tagName === 'A' ||
+                current.getAttribute('role') === 'button' ||
+                current.tagName === 'INPUT')
+            ) {
+              consider(current, 'aria-label', aria);
+            }
+          }
+        }
+        current = walker.nextNode();
+      }
+    }
+
+    walkOpenRoots(targetRoot, scanRoot);
+
+    if (jobs.length === 0 && targetRoot !== rootElem) {
+      walkOpenRoots(rootElem, scanRoot);
+    }
+
+    return jobs;
   }
 
   function isNearViewport(element, options = {}) {
@@ -550,6 +652,93 @@ export const TextSelector = (() => {
     // Detect Wikipedia-like sites that need special handling
     const isWikipediaLike = !!document.querySelector('.mw-parser-output, .mw-body, #mw-content-text');
 
+    const FLEX_MENU_GENERIC_TAGS = new Set(['DIV', 'SPAN', 'BUTTON']);
+    const FLEX_MENU_MAX_TEXT_LEN = 100;
+    const LIST_PARENT_TAGS = new Set(['UL', 'OL']);
+
+    function shouldSkipParagraphHost(element) {
+      if (!element?.closest) {
+        return false;
+      }
+      if (SiteAdapters.shouldSkipElement(element)) {
+        return true;
+      }
+      if (element.closest('nav, [role="navigation"]')) {
+        return true;
+      }
+      if (element.closest('[role="banner"]')) {
+        return true;
+      }
+      const headerEl = element.closest('header');
+      if (
+        headerEl &&
+        !headerEl.closest('article') &&
+        headerEl.querySelector('nav, [role="navigation"]')
+      ) {
+        return true;
+      }
+      const footerEl = element.closest('footer');
+      if (footerEl && !footerEl.closest('article')) {
+        return true;
+      }
+      if (element.closest('[role="contentinfo"], #footer')) {
+        return true;
+      }
+      if (element.closest('form')) {
+        return true;
+      }
+      if (element.closest('[role="dialog"], [role="alertdialog"]')) {
+        return true;
+      }
+      return false;
+    }
+
+    function isListItemInHorizontalFlexMenu(element) {
+      if (element.tagName !== 'LI') {
+        return false;
+      }
+      const parent = element.parentElement;
+      if (!parent || !LIST_PARENT_TAGS.has(parent.tagName)) {
+        return false;
+      }
+      const ps = window.getComputedStyle(parent);
+      if (ps.display !== 'flex' && ps.display !== 'inline-flex') {
+        return false;
+      }
+      const dir = ps.flexDirection;
+      if (dir !== 'row' && dir !== 'row-reverse') {
+        return false;
+      }
+      const visibleLis = Array.from(parent.children).filter(
+        (c) => c.tagName === 'LI' && isElementVisible(c)
+      );
+      return visibleLis.length >= 3;
+    }
+
+    function isLikelyHorizontalFlexMenuItem(element) {
+      if (!FLEX_MENU_GENERIC_TAGS.has(element.tagName)) {
+        return false;
+      }
+      const parent = element.parentElement;
+      if (!parent) {
+        return false;
+      }
+      const ps = window.getComputedStyle(parent);
+      if (ps.display !== 'flex' && ps.display !== 'inline-flex') {
+        return false;
+      }
+      const dir = ps.flexDirection;
+      if (dir !== 'row' && dir !== 'row-reverse') {
+        return false;
+      }
+      const visibleSiblings = Array.from(parent.children).filter((c) => isElementVisible(c));
+      if (visibleSiblings.length < 3) {
+        return false;
+      }
+      const trimmed = (element.textContent || '').trim();
+      return trimmed.length <= FLEX_MENU_MAX_TEXT_LEN;
+    }
+
     function isParagraphLeafCandidate(element) {
       if (!(element instanceof Element) || !isValidForTranslation(element)) {
         return false;
@@ -576,10 +765,17 @@ export const TextSelector = (() => {
         return false;
       }
 
+      if (shouldSkipParagraphHost(element)) {
+        return false;
+      }
+
       // For Wikipedia and similar sites, be more lenient with paragraph detection
       if (isWikipediaLike) {
         // Accept standard paragraph tags immediately
         if (PARAGRAPH_TAGS.has(element.tagName)) {
+          if (element.tagName === 'LI' && isListItemInHorizontalFlexMenu(element)) {
+            return false;
+          }
           return true;
         }
         
@@ -598,6 +794,9 @@ export const TextSelector = (() => {
       }
 
       if (PARAGRAPH_TAGS.has(element.tagName)) {
+        if (element.tagName === 'LI' && isListItemInHorizontalFlexMenu(element)) {
+          return false;
+        }
         return true;
       }
 
@@ -607,6 +806,10 @@ export const TextSelector = (() => {
 
       const style = window.getComputedStyle(element);
       if (style.display === 'inline' || style.display === 'contents') {
+        return false;
+      }
+
+      if (isLikelyHorizontalFlexMenuItem(element)) {
         return false;
       }
 
@@ -638,12 +841,17 @@ export const TextSelector = (() => {
       return true;
     }
 
-    // For Wikipedia and similar MediaWiki sites, target the main content area
+    // Prefer main article content: Wikipedia container, else <main>, else full container
     let targetContainer = container;
     if (container === document.body) {
       const wikiContent = document.querySelector('.mw-parser-output, #mw-content-text, .mw-body-content');
       if (wikiContent) {
         targetContainer = wikiContent;
+      } else {
+        const mainEl = document.querySelector('main[role="main"], main');
+        if (mainEl) {
+          targetContainer = mainEl;
+        }
       }
     }
 
@@ -738,6 +946,7 @@ export const TextSelector = (() => {
     isTranslatableNode,
     collectNodes,
     collectAndImport,
+    collectTranslatableAttributeJobs,
     collectViewportReadyNodes,
     getVisibleTextNodes,
     getVisibleParagraphs,

@@ -17,8 +17,8 @@ export const Tooltip = (() => {
         position: fixed;
         z-index: 2147483646;
         min-width: 0;
-        max-width: min(360px, calc(100vw - 24px));
-        max-height: min(38vh, 260px);
+        max-width: min(50vw, calc(100vw - 24px));
+        max-height: min(70vh, 560px);
         overflow: auto;
         padding: 6px 10px;
         background: var(--weblang-tooltip-bg, rgba(250, 247, 239, 0.96));
@@ -105,7 +105,7 @@ export const Tooltip = (() => {
       ? lastPointer.x
       : rect.left + Math.min(Math.max(rect.width / 2, 24), 96);
 
-    let left = inlineAnchorX - Math.min(tooltipRect.width / 2, 120);
+    let left = inlineAnchorX - tooltipRect.width / 2;
     let top = rect.bottom + gap;
 
     if (top + tooltipRect.height > viewH - 10) {
@@ -132,7 +132,9 @@ export const Tooltip = (() => {
       return;
     }
 
-    const originalText = targetEl.getAttribute('data-weblang-original');
+    const originalText =
+      targetEl.getAttribute('data-weblang-tooltip-source') ||
+      targetEl.getAttribute('data-weblang-original');
     if (!originalText) {
       return;
     }
@@ -145,7 +147,10 @@ export const Tooltip = (() => {
     applyTheme(targetEl);
 
     tooltipEl.classList.add('visible');
-    requestAnimationFrame(() => positionTooltip(targetEl));
+    requestAnimationFrame(() => {
+      positionTooltip(targetEl);
+      requestAnimationFrame(() => positionTooltip(targetEl));
+    });
   }
 
   function hideTooltip() {
@@ -157,6 +162,30 @@ export const Tooltip = (() => {
       tooltipEl?.classList.remove('visible');
       currentTarget = null;
     }, 80);
+  }
+
+  function getTextNodeUnderPointer(x, y) {
+    try {
+      if (typeof document.caretRangeFromPoint === 'function') {
+        const range = document.caretRangeFromPoint(x, y);
+        if (range?.startContainer?.nodeType === Node.TEXT_NODE) {
+          return range.startContainer;
+        }
+      }
+    } catch {
+      // caretRangeFromPoint can throw outside valid document areas.
+    }
+    try {
+      if (typeof document.caretPositionFromPoint === 'function') {
+        const pos = document.caretPositionFromPoint(x, y);
+        if (pos?.offsetNode?.nodeType === Node.TEXT_NODE) {
+          return pos.offsetNode;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return null;
   }
 
   function onMouseMove(event) {
@@ -172,6 +201,11 @@ export const Tooltip = (() => {
 
     const tooltipTarget = target.closest('[data-weblang-tooltip]');
     if (tooltipTarget) {
+      const textNode = getTextNodeUnderPointer(event.clientX, event.clientY);
+      if (!textNode || !tooltipTarget.contains(textNode)) {
+        hideTooltip();
+        return;
+      }
       if (tooltipTarget !== currentTarget) {
         showTooltip(tooltipTarget);
       } else {

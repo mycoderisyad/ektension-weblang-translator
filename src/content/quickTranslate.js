@@ -146,10 +146,10 @@ export function initQuickTranslate() {
       padding:0 !important;
       border-radius:12px !important;
       box-shadow:0 20px 40px rgba(0,0,0,0.6) !important;
-      width:min(340px, calc(100vw - 20px)) !important;
+      width:min(50vw, calc(100vw - 20px)) !important;
       min-width:240px !important;
-      max-width:min(420px, calc(100vw - 20px)) !important;
-      max-height:min(50vh, 420px) !important;
+      max-width:min(50vw, calc(100vw - 20px)) !important;
+      max-height:min(85vh, calc(100vh - 24px)) !important;
       font-size:14px !important;
       line-height:1.6 !important;
       border:2px dashed ${border} !important;
@@ -171,7 +171,7 @@ export function initQuickTranslate() {
         </button>
       </div>
       <div style="padding:14px;display:flex;flex:1 1 auto;flex-direction:column;min-height:0">
-        <div class="weblang-quick-content" style="white-space:pre-wrap;word-break:break-word;margin-bottom:12px;color:${color};font-size:14px;line-height:1.5;flex:1 1 auto;overflow:auto;padding-right:4px;max-height:min(34vh, 280px)">${text}</div>
+        <div class="weblang-quick-content" style="white-space:pre-wrap;word-break:break-word;margin-bottom:12px;color:${color};font-size:14px;line-height:1.5;flex:1 1 auto;min-height:0;overflow:auto;padding-right:4px;max-height:min(70vh, calc(100vh - 140px))">${text}</div>
         <div style="display:flex;gap:8px;justify-content:flex-end;align-items:center;flex:0 0 auto">
           <button data-action="speak" title="Text-to-Speech" style="background:none;color:${color};border:none;padding:4px;border-radius:4px;cursor:pointer;display:flex;align-items:center;opacity:0.8">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>

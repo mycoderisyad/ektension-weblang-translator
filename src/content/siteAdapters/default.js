@@ -21,7 +21,8 @@ export const DefaultAdapter = {
   },
 
   /**
-   * No site-specific skip rules
+   * Full-page mode should walk the whole page (including doc sidebars implemented as nav).
+   * Paragraph mode skips nav/chrome separately via shouldSkipParagraphHost in textSelector.
    * @returns {boolean} Always false
    */
   shouldSkipElement() {

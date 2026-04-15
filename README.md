@@ -101,6 +101,7 @@ Chrome extension for translating web pages with multiple providers, AI analysis 
 
 ## Notes
 
+- **2.2.6** refines paragraph and full-page translation (layout-safe paragraph mode, nav and UI strings in full page), original-on-hover tooltips, and Quick Translate sizing. Details are in the [Changelog](https://mycoderisyad.github.io/ektension-weblang-translator/changelog/).
 - Free mode works without paid provider keys, but response quality depends on fallback providers.
 - Gemini features require a Gemini API key.
 - History reapply translates the page again from saved settings. It does not restore old DOM output.

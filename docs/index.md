@@ -50,5 +50,5 @@ See the privacy policy for details.
 ## Links
 
 - [Privacy Policy]({{ site.baseurl }}/privacy-policy/)
-- [Changelog]({{ site.baseurl }}/changelog/)
+- [Changelog]({{ site.baseurl }}/changelog/) (latest release: **2.2.6**)
 

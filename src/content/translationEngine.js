@@ -326,6 +326,144 @@ export const TranslationEngine = (() => {
     return true;
   }
 
+  function dataWeblangOriginalAttrName(attributeName) {
+    return `data-weblang-original-${attributeName}`;
+  }
+
+  function applyAttributeTranslation(element, attributeName, originalText, translation) {
+    if (!element?.setAttribute || !translation?.trim()) {
+      return false;
+    }
+    if (!element.isConnected) {
+      return false;
+    }
+
+    const origAttr = dataWeblangOriginalAttrName(attributeName);
+    if (!element.hasAttribute(origAttr)) {
+      element.setAttribute(origAttr, element.getAttribute(attributeName) || '');
+    }
+    element.setAttribute(attributeName, translation.trim());
+
+    translationData.originalTexts.push(originalText);
+    translationData.translatedTexts.push(translation.trim());
+    updateProgress(
+      translationData.progress.current + 1,
+      translationData.progress.total,
+      translationData.progress.message
+    );
+    return true;
+  }
+
+  async function translateAttributeJobs(jobs, session, sourceLang, targetLang) {
+    if (!jobs?.length) {
+      return;
+    }
+
+    const pendingEntriesByText = new Map();
+    const textsToTranslate = [];
+    const jobTextMap = [];
+
+    for (const job of jobs) {
+      if (shouldStop) {
+        break;
+      }
+
+      const { element, attributeName, text } = job;
+      if (!element?.isConnected) {
+        continue;
+      }
+
+      const cached = getCached(text, sourceLang, targetLang);
+      if (cached) {
+        jobTextMap.push({ element, attributeName, text, translation: cached, cached: true });
+        continue;
+      }
+
+      const entry = { element, attributeName, text, translation: null, cached: false };
+      jobTextMap.push(entry);
+      if (!pendingEntriesByText.has(text)) {
+        pendingEntriesByText.set(text, []);
+        textsToTranslate.push(text);
+      }
+      pendingEntriesByText.get(text).push(entry);
+    }
+
+    for (const item of jobTextMap) {
+      if (!item.cached || !item.translation) {
+        continue;
+      }
+      applyAttributeTranslation(item.element, item.attributeName, item.text, item.translation);
+    }
+
+    if (!textsToTranslate.length || shouldStop) {
+      return;
+    }
+
+    const batches = packIntoBatches(textsToTranslate);
+    for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
+      if (shouldStop) {
+        break;
+      }
+
+      const batch = batches[batchIndex];
+      await yieldToMainThread();
+
+      if (session) {
+        updateFullPageProgress(session, `Translating UI strings batch ${batchIndex + 1}/${batches.length}...`);
+      }
+
+      const translations = await translateBatchWithRetry(
+        batch,
+        sourceLang,
+        targetLang,
+        3,
+        () => shouldStop
+      );
+      if (shouldStop) {
+        break;
+      }
+      let results = translations;
+
+      const hasAnyResult = translations && translations.some((t) => t !== null && t !== undefined);
+      if (!hasAnyResult) {
+        results = [];
+        for (const text of batch) {
+          if (shouldStop) {
+            break;
+          }
+          results.push(await translateSingle(text, sourceLang, targetLang));
+        }
+      }
+
+      if (shouldStop) {
+        break;
+      }
+
+      setCacheBatch(batch, results, sourceLang, targetLang);
+
+      for (let i = 0; i < batch.length; i++) {
+        const translation = results[i];
+        const entries = pendingEntriesByText.get(batch[i]) || [];
+
+        if (!translation || !translation.trim()) {
+          continue;
+        }
+
+        for (const entry of entries) {
+          if (!entry.element.isConnected) {
+            continue;
+          }
+          applyAttributeTranslation(
+            entry.element,
+            entry.attributeName,
+            entry.text,
+            translation
+          );
+        }
+      }
+    }
+  }
+
   async function translateNodeBatch(nodes, sourceLang, targetLang, session = fullPageSession) {
     const pendingEntriesByText = new Map();
     const textsToTranslate = [];
@@ -467,6 +605,51 @@ export const TranslationEngine = (() => {
     }
   }
 
+  function gatherAggregatedOriginalText(root) {
+    if (!root) {
+      return '';
+    }
+    const parts = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    let n = walker.nextNode();
+    while (n) {
+      const stored = TextSelector.originalTexts.get(n);
+      parts.push(stored ? stored.raw : n.textContent || '');
+      n = walker.nextNode();
+    }
+    return parts.join('');
+  }
+
+  /**
+   * Only paragraph-scale hosts. Never article/main/section/div — those aggregate the whole page.
+   */
+  function findTooltipHost(directParent) {
+    if (!directParent) {
+      return null;
+    }
+    let el = directParent;
+    for (let depth = 0; el && depth < 24; depth++) {
+      const tag = el.tagName;
+      if (
+        tag === 'P' ||
+        tag === 'LI' ||
+        tag === 'TD' ||
+        tag === 'TH' ||
+        tag === 'BLOCKQUOTE' ||
+        tag === 'FIGCAPTION' ||
+        tag === 'DD' ||
+        tag === 'DT' ||
+        tag === 'CAPTION' ||
+        tag === 'SUMMARY' ||
+        /^H[1-6]$/.test(tag)
+      ) {
+        return el;
+      }
+      el = el.parentElement;
+    }
+    return null;
+  }
+
   function applyTranslation(node, translation, originalText) {
     if (!(node instanceof Text) || !translation) {
       return false;
@@ -485,9 +668,21 @@ export const TranslationEngine = (() => {
 
     const parent = node.parentElement;
     if (parent) {
-      parent.setAttribute('data-weblang-tooltip', '');
       parent.setAttribute('data-weblang-original', originalText);
       parent.setAttribute('data-weblang-processed', 'true');
+      parent.removeAttribute('data-weblang-tooltip');
+
+      const host = findTooltipHost(parent);
+      if (host) {
+        host.setAttribute('data-weblang-tooltip', '');
+        host.setAttribute('data-weblang-tooltip-source', gatherAggregatedOriginalText(host));
+        if (host !== parent) {
+          parent.removeAttribute('data-weblang-original');
+        }
+      } else {
+        parent.setAttribute('data-weblang-tooltip', '');
+        parent.setAttribute('data-weblang-tooltip-source', originalText);
+      }
     }
 
     translationData.originalTexts.push(originalText);
@@ -824,8 +1019,9 @@ export const TranslationEngine = (() => {
     fullPageStartPending = true;
 
     const allNodes = TextSelector.collectAndImport();
-    
-    if (!allNodes.length) {
+    const attrJobs = TextSelector.collectTranslatableAttributeJobs();
+
+    if (!allNodes.length && !attrJobs.length) {
       fullPageStartPending = false;
       resetTranslationState();
       return { success: true, message: 'No content to translate' };
@@ -850,7 +1046,19 @@ export const TranslationEngine = (() => {
     };
 
     registerKnownNodes(fullPageSession, allNodes);
+    if (attrJobs.length > 0) {
+      updateProgress(
+        translationData.progress.current,
+        translationData.progress.total + attrJobs.length,
+        translationData.progress.message || 'Preparing page translation...'
+      );
+    }
     updateFullPageProgress(fullPageSession, 'Scanning visible content...');
+
+    const attrPromise =
+      attrJobs.length > 0
+        ? translateAttributeJobs(attrJobs, fullPageSession, sourceLang, targetLang)
+        : Promise.resolve();
 
     TextSelector.setOnViewportNodes((nodes) => {
       if (!fullPageSession || !isObserverTranslationActive || shouldStop) {
@@ -882,9 +1090,10 @@ export const TranslationEngine = (() => {
     enqueueNodes(fullPageSession, initialNodes, 'Translating visible content...');
     TextSelector.startMutationObserver();
 
-    if (fullPageSession.drainPromise) {
-      await fullPageSession.drainPromise;
-    }
+    const drainWait = fullPageSession.drainPromise
+      ? fullPageSession.drainPromise
+      : Promise.resolve();
+    await Promise.all([drainWait, attrPromise]);
 
     if (shouldStop) {
       TextSelector.stopAllObservers();
@@ -989,9 +1198,33 @@ export const TranslationEngine = (() => {
       }
     });
 
+    document.querySelectorAll('[data-weblang-original-placeholder]').forEach((el) => {
+      const o = el.getAttribute('data-weblang-original-placeholder');
+      if (o !== null && o !== '') {
+        el.setAttribute('placeholder', o);
+      } else {
+        el.removeAttribute('placeholder');
+      }
+      el.removeAttribute('data-weblang-original-placeholder');
+    });
+    document.querySelectorAll('[data-weblang-original-aria-label]').forEach((el) => {
+      const o = el.getAttribute('data-weblang-original-aria-label');
+      if (o !== null && o !== '') {
+        el.setAttribute('aria-label', o);
+      } else {
+        el.removeAttribute('aria-label');
+      }
+      el.removeAttribute('data-weblang-original-aria-label');
+    });
+
     document
       .querySelectorAll('.weblang-translation')
       .forEach((element) => element.remove());
+
+    document.querySelectorAll('[data-weblang-tooltip-source]').forEach((element) => {
+      element.removeAttribute('data-weblang-tooltip-source');
+      element.removeAttribute('data-weblang-tooltip');
+    });
 
     document.querySelectorAll('[data-weblang-processed]').forEach((element) => {
       const original = element.getAttribute('data-weblang-original');

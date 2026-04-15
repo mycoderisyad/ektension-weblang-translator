@@ -14,7 +14,16 @@ permalink: /changelog/
 
 This page lists user-facing updates for WebLang Translator. Versions refer to the extension package version.
 
-## 2.2.5
+## 2.2.6
+
+- Paragraph mode: skip navigation, site header/footer, forms, and dialogs so injected translation blocks do not break flex, grid, or widget layouts; ignore stylesheet-like strings (for example embedded CSS in third-party components)
+- Paragraph mode: place translation blocks after whole flex rows when needed, cap width with `min(100%, 50vw)`, and harden styles against host page typography
+- Full page: translate text inside `<nav>` and sidebars again (documentation sites); translate `placeholder` and `aria-label` on inputs and buttons where applicable
+- Show original on hover: store paragraph-level source text without attaching tooltips to huge containers (`article` / `main`); only show the tooltip when the pointer is over real text (not empty page chrome)
+- Quick Translate: default panel width scales up to half the viewport; taller scrollable content area
+- Restore and cleanup for translated attributes and tooltip metadata when stopping translation
+
+## 2.2.4
 
 - Refreshed the popup and options experience with a warmer teal-and-orange visual system, updated controls, and more consistent settings layouts
 - Replaced checkbox-style toggles with clearer switch controls across the side panel and options page

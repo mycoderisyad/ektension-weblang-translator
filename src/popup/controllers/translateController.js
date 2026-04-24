@@ -28,7 +28,7 @@ function updateTranslateButton(state = 'idle') {
 }
 
 function setControlsDisabled(disabled) {
-  ['mode', 'sourceLang', 'targetLang', 'cleanupBtn', 'restoreBtn'].forEach((id) => {
+  ['mode', 'homeTranslationEngine', 'sourceLang', 'targetLang', 'cleanupBtn', 'restoreBtn'].forEach((id) => {
     const element = document.getElementById(id);
     if (element) {
       element.disabled = disabled;
@@ -183,13 +183,14 @@ export function createTranslateController({
     }
 
     const mode = document.getElementById('mode')?.value || 'paragraph';
+    const translationEngine = document.getElementById('homeTranslationEngine')?.value || 'default';
     const sourceLang = document.getElementById('sourceLang')?.value || 'auto';
     const targetLang = document.getElementById('targetLang')?.value || 'id';
     const activeTab = await getActiveTab?.();
     activeTranslationTabId = activeTab?.id || null;
     statusMisses = 0;
 
-    await StorageUtils.set({ sourceLang, targetLang, translationMode: mode });
+    await StorageUtils.set({ sourceLang, targetLang, translationMode: mode, translationEngine });
 
     applyUiState('translating');
     setStatus('Starting translation...');
@@ -199,6 +200,7 @@ export function createTranslateController({
       mode,
       sourceLang,
       targetLang,
+      translationEngine,
     }, mode === 'fullpage' ? 20000 : 15000);
 
     if (result?.success && result?.keepAlive) {

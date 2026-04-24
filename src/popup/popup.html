@@ -56,6 +56,14 @@
           </div>
 
           <div class="form-group">
+            <label class="form-label">Engine</label>
+            <select id="homeTranslationEngine" class="form-select">
+              <option value="default">Default</option>
+              <option value="ai">AI</option>
+            </select>
+          </div>
+
+          <div class="form-group">
             <label class="form-label">Source Language</label>
             <!-- Populated dynamically via languages.js -->
             <select id="sourceLang" class="form-select"></select>
@@ -142,8 +150,36 @@
             View Detailed Logs
           </button>
         </div>
+
+        <!-- Translation Export -->
+        <div class="export-group">
+          <div class="export-label">Translation Export</div>
+          <select id="exportMode" class="form-select small">
+            <option value="bilingual">Original + Translation</option>
+            <option value="translation-only">Translation Only</option>
+          </select>
+          <div class="export-buttons">
+            <button id="exportTransTxtBtn" class="btn-export">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14,2 14,8 20,8"></polyline>
+                <line x1="16" y1="13" x2="8" y2="13"></line>
+                <line x1="16" y1="17" x2="8" y2="17"></line>
+              </svg>
+              TXT
+            </button>
+            <button id="exportTransPdfBtn" class="btn-export">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14,2 14,8 20,8"></polyline>
+              </svg>
+              PDF
+            </button>
+          </div>
+        </div>
       </div>
 
+      
       <!-- Translation Color Section -->
       <div class="section">
         <div class="section-header">
@@ -185,6 +221,75 @@
         </div>
       </div>
 
+      <!-- PDF Translator Section -->
+      <div class="section" id="pdfSection" data-feature-section="pdfTranslator">
+        <div class="section-header">
+          <svg class="section-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14,2 14,8 20,8"></polyline>
+          </svg>
+          <span>PDF Translator</span>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">Source Language</label>
+            <select id="pdfSourceLang" class="form-select"></select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Target Language</label>
+            <select id="pdfTargetLang" class="form-select"></select>
+          </div>
+        </div>
+
+        <div id="pdfDropZone" class="pdf-drop-zone">
+          <input type="file" id="pdfFileInput" accept=".pdf" hidden />
+          <button id="pdfSelectBtn" class="btn-secondary" type="button">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17,8 12,3 7,8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+            Choose PDF
+          </button>
+          <small>or drag and drop a PDF file here</small>
+        </div>
+
+        <div id="pdfFileInfo" class="pdf-file-info" hidden>
+          <div class="pdf-file-name" id="pdfFileName"></div>
+          <div class="pdf-file-meta" id="pdfFileMeta"></div>
+        </div>
+
+        <div id="pdfActions" class="pdf-actions" hidden>
+          <button id="pdfTranslateBtn" class="btn-primary" type="button">Translate PDF</button>
+          <button id="pdfClearBtn" class="btn-secondary" type="button">Clear</button>
+        </div>
+
+        <div id="pdfProgress" class="pdf-progress" hidden>
+          <div class="pdf-progress-bar"><div class="pdf-progress-fill" id="pdfProgressFill"></div></div>
+          <small id="pdfProgressText">Translating...</small>
+        </div>
+
+        <div id="pdfViewer" class="pdf-viewer" hidden></div>
+
+        <div id="pdfResultActions" class="pdf-result-actions" hidden>
+          <button id="pdfExportTxtBtn" class="btn-export" type="button">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14,2 14,8 20,8"></polyline>
+            </svg>
+            TXT
+          </button>
+          <button id="pdfExportPdfBtn" class="btn-export" type="button">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14,2 14,8 20,8"></polyline>
+            </svg>
+            PDF
+          </button>
+        </div>
+      </div>
+
       <!-- AI Features Section -->
       <div class="section" id="aiSection" data-feature-section="aiAnalysis">
         <div class="section-header">
@@ -221,47 +326,8 @@
             Keywords
           </button>
         </div>
-      </div>
 
-      <!-- Export Section -->
-      <div class="section" id="exportSection" data-feature-section="export">
-        <div class="section-header">
-          <svg class="section-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="7,10 12,15 17,10"></polyline>
-            <line x1="12" y1="15" x2="12" y2="3"></line>
-          </svg>
-          <span>Export</span>
-        </div>
-
-        <!-- Translation Export -->
-        <div class="export-group">
-          <div class="export-label">Translation Export</div>
-          <select id="exportMode" class="form-select small">
-            <option value="bilingual">Original + Translation</option>
-            <option value="translation-only">Translation Only</option>
-          </select>
-          <div class="export-buttons">
-            <button id="exportTransTxtBtn" class="btn-export">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                <polyline points="14,2 14,8 20,8"></polyline>
-                <line x1="16" y1="13" x2="8" y2="13"></line>
-                <line x1="16" y1="17" x2="8" y2="17"></line>
-              </svg>
-              TXT
-            </button>
-            <button id="exportTransPdfBtn" class="btn-export">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                <polyline points="14,2 14,8 20,8"></polyline>
-              </svg>
-              PDF
-            </button>
-          </div>
-        </div>
-
-        <!-- AI Export -->
+        <!-- AI Results Export -->
         <div class="export-group">
           <div class="export-label">AI Results Export</div>
           <div class="export-buttons">
@@ -379,85 +445,176 @@
           <div class="section section-clean" id="apiSection">
             <div class="settings-block-head">
               <h3>API Keys and AI</h3>
-              <p>Add provider keys here. Gemini is required for AI Analysis and Gemini TTS.</p>
+              <p>Add provider keys here. Select an AI provider for analysis features.</p>
             </div>
 
-            <label><a class="field-label-link" href="https://aistudio.google.com/api-keys" target="_blank" rel="noreferrer">Gemini AI API Key</a>
-              <div class="input-with-toggle">
-                <input type="password" id="geminiKey" placeholder="API Key (for AI features and TTS)" />
-                <button type="button" class="toggle-password" data-target="geminiKey" aria-label="Show/Hide API Key">
-                  <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                    <circle cx="12" cy="12" r="3"></circle>
-                  </svg>
-                </button>
+            <label>Translation Engine
+              <select id="translationEngine">
+                <option value="default">Default</option>
+                <option value="ai">AI</option>
+              </select>
+              <small>Default uses translation providers (Google/Azure/free fallback). AI uses the selected AI provider and key.</small>
+            </label>
+
+            <details class="collapsible-group">
+              <summary>Translation APIs</summary>
+              <div class="collapsible-content">
+                <label><a class="field-label-link" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Google Translate API Key</a>
+                  <div class="input-with-toggle">
+                    <input type="password" id="googleKey" placeholder="API Key (optional)" />
+                    <button type="button" class="toggle-password" data-target="googleKey" aria-label="Show/Hide API Key">
+                      <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                        <circle cx="12" cy="12" r="3"></circle>
+                      </svg>
+                    </button>
+                  </div>
+                  <button type="button" class="test-btn" id="testGoogleBtn">Test Google API</button>
+                </label>
+
+                <label><a class="field-label-link" href="https://portal.azure.com/" target="_blank" rel="noreferrer">Azure Translator API Key</a>
+                  <div class="input-with-toggle">
+                    <input type="password" id="azureKey" placeholder="API Key (optional)" />
+                    <button type="button" class="toggle-password" data-target="azureKey" aria-label="Show/Hide API Key">
+                      <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                        <circle cx="12" cy="12" r="3"></circle>
+                      </svg>
+                    </button>
+                  </div>
+                  <button type="button" class="test-btn" id="testAzureBtn">Test Azure API</button>
+                </label>
+
+                <label>Translation Provider Priority
+                  <select id="provider">
+                    <option value="google">Google Translate</option>
+                    <option value="azure">Azure Translator</option>
+                  </select>
+                </label>
               </div>
-            </label>
+            </details>
 
-            <label>Gemini AI Model
-              <input type="text" id="geminiModel" placeholder="gemini-2.0-flash (default)" />
-              <small>Examples: gemini-2.5-flash, gemini-2.5-flash-lite, gemini-2.0-flash-lite.</small>
-            </label>
-
-            <label>Gemini TTS Voice
-              <select id="geminiTtsVoice"></select>
-              <small>Used when Gemini TTS is enabled. The TTS model stays fixed internally.</small>
-            </label>
-
-            <label><a class="field-label-link" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Google Translate API Key</a>
-              <div class="input-with-toggle">
-                <input type="password" id="googleKey" placeholder="API Key (optional)" />
-                <button type="button" class="toggle-password" data-target="googleKey" aria-label="Show/Hide API Key">
-                  <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                    <circle cx="12" cy="12" r="3"></circle>
-                  </svg>
-                </button>
-              </div>
-              <button type="button" class="test-btn" id="testGoogleBtn">Test Google API</button>
-            </label>
-
-            <label><a class="field-label-link" href="https://portal.azure.com/" target="_blank" rel="noreferrer">Azure Translator API Key</a>
-              <div class="input-with-toggle">
-                <input type="password" id="azureKey" placeholder="API Key (optional)" />
-                <button type="button" class="toggle-password" data-target="azureKey" aria-label="Show/Hide API Key">
-                  <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                    <circle cx="12" cy="12" r="3"></circle>
-                  </svg>
-                </button>
-              </div>
-              <button type="button" class="test-btn" id="testAzureBtn">Test Azure API</button>
-            </label>
-
-            <label class="switch-control switch-card switch-card--compact">
-              <input type="checkbox" id="enableAiService" />
-              <span class="switch-control__body">
-                <strong>Enable AI Service</strong>
-                <small>Use Gemini for summarize, analyze, and keyword extraction.</small>
-              </span>
-              <span class="switch-control__ui" aria-hidden="true">
-                <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
-              </span>
-            </label>
-
-            <label class="switch-control switch-card switch-card--compact">
-              <input type="checkbox" id="enableGeminiTts" />
-              <span class="switch-control__body">
-                <strong>Enable Gemini TTS</strong>
-                <small>If disabled, TTS automatically falls back to browser speech synthesis.</small>
-              </span>
-              <span class="switch-control__ui" aria-hidden="true">
-                <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
-              </span>
-            </label>
-
-            <label>Translation Provider Priority
-              <select id="provider">
-                <option value="google">Google Translate</option>
-                <option value="azure">Azure Translator</option>
+            <label>AI Provider
+              <select id="aiProvider">
+                <option value="gemini">Gemini</option>
+                <option value="openai">OpenAI</option>
+                <option value="openrouter">OpenRouter</option>
               </select>
             </label>
+
+            <details class="collapsible-group">
+              <summary>Gemini</summary>
+              <div class="collapsible-content">
+                <label><a class="field-label-link" href="https://aistudio.google.com/api-keys" target="_blank" rel="noreferrer">Gemini AI API Key</a>
+                  <div class="input-with-toggle">
+                    <input type="password" id="geminiKey" placeholder="API Key (for AI features and TTS)" />
+                    <button type="button" class="toggle-password" data-target="geminiKey" aria-label="Show/Hide API Key">
+                      <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                        <circle cx="12" cy="12" r="3"></circle>
+                      </svg>
+                    </button>
+                  </div>
+                </label>
+
+                <label>Gemini AI Model
+                  <select id="geminiModel"></select>
+                  <small>Cost-efficient presets included. Add custom model once and reuse it from dropdown.</small>
+                </label>
+
+                <label>Add Custom Gemini Model
+                  <div class="model-custom-row">
+                    <input type="text" id="geminiCustomModelInput" placeholder="e.g. gemini-2.5-flash-preview" />
+                    <button type="button" class="test-btn" id="geminiAddModelBtn">Add</button>
+                  </div>
+                </label>
+
+                <label>Gemini TTS Voice
+                  <select id="geminiTtsVoice"></select>
+                  <small>Used when Gemini TTS is enabled. The TTS model stays fixed internally.</small>
+                </label>
+
+                <label class="switch-control switch-card switch-card--compact">
+                  <input type="checkbox" id="enableAiService" />
+                  <span class="switch-control__body">
+                    <strong>Enable AI Service</strong>
+                    <small>Use Gemini for summarize, analyze, and keyword extraction.</small>
+                  </span>
+                  <span class="switch-control__ui" aria-hidden="true">
+                    <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
+                  </span>
+                </label>
+
+                <label class="switch-control switch-card switch-card--compact">
+                  <input type="checkbox" id="enableGeminiTts" />
+                  <span class="switch-control__body">
+                    <strong>Enable Gemini TTS</strong>
+                    <small>If disabled, TTS automatically falls back to browser speech synthesis.</small>
+                  </span>
+                  <span class="switch-control__ui" aria-hidden="true">
+                    <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
+                  </span>
+                </label>
+              </div>
+            </details>
+
+            <details class="collapsible-group">
+              <summary>OpenAI</summary>
+              <div class="collapsible-content">
+                <label><a class="field-label-link" href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer">OpenAI API Key</a>
+                  <div class="input-with-toggle">
+                    <input type="password" id="openaiKey" placeholder="API Key (optional)" />
+                    <button type="button" class="toggle-password" data-target="openaiKey" aria-label="Show/Hide API Key">
+                      <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                        <circle cx="12" cy="12" r="3"></circle>
+                      </svg>
+                    </button>
+                  </div>
+                </label>
+
+                <label>OpenAI Model
+                  <select id="openaiModel"></select>
+                  <small>Cost-efficient presets included. Add custom model once and reuse it from dropdown.</small>
+                </label>
+
+                <label>Add Custom OpenAI Model
+                  <div class="model-custom-row">
+                    <input type="text" id="openaiCustomModelInput" placeholder="e.g. gpt-4.1-mini" />
+                    <button type="button" class="test-btn" id="openaiAddModelBtn">Add</button>
+                  </div>
+                </label>
+              </div>
+            </details>
+
+            <details class="collapsible-group">
+              <summary>OpenRouter</summary>
+              <div class="collapsible-content">
+                <label><a class="field-label-link" href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">OpenRouter API Key</a>
+                  <div class="input-with-toggle">
+                    <input type="password" id="openrouterKey" placeholder="API Key (optional)" />
+                    <button type="button" class="toggle-password" data-target="openrouterKey" aria-label="Show/Hide API Key">
+                      <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                        <circle cx="12" cy="12" r="3"></circle>
+                      </svg>
+                    </button>
+                  </div>
+                </label>
+
+                <label>OpenRouter Model
+                  <select id="openrouterModel"></select>
+                  <small>Cost-efficient presets included. Add custom model once and reuse it from dropdown.</small>
+                </label>
+
+                <label>Add Custom OpenRouter Model
+                  <div class="model-custom-row">
+                    <input type="text" id="openrouterCustomModelInput" placeholder="e.g. mistralai/mistral-small-3.1" />
+                    <button type="button" class="test-btn" id="openrouterAddModelBtn">Add</button>
+                  </div>
+                </label>
+              </div>
+            </details>
           </div>
 
           <div class="section section-clean">
@@ -509,6 +666,17 @@
               <span class="switch-control__body">
                 <strong>Show Export on Home</strong>
                 <small>Hide export actions and block export requests when disabled.</small>
+              </span>
+              <span class="switch-control__ui" aria-hidden="true">
+                <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
+              </span>
+            </label>
+
+            <label class="switch-control switch-card switch-card--compact">
+              <input type="checkbox" id="featurePdfTranslator" />
+              <span class="switch-control__body">
+                <strong>Show PDF Translator on Home</strong>
+                <small>Hide the PDF translation section when disabled.</small>
               </span>
               <span class="switch-control__ui" aria-hidden="true">
                 <span class="switch-control__track"><span class="switch-control__thumb"></span></span>

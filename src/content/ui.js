@@ -15,10 +15,9 @@ export const UI = (() => {
 
   function updateTranslationColor(theme) {
     const colorScheme = getColorScheme(theme || 'default');
-    // Inline style update with !important via CSS rule for stronger override
     const styleId = 'weblang-translation-color-override';
     let styleTag = document.getElementById(styleId);
-    const css = `.weblang-translation{color:${colorScheme.color} !important;background:${colorScheme.bg} !important;border:2px dashed ${colorScheme.border} !important;border-radius:6px !important;box-shadow:0 2px 4px rgba(0,0,0,.05) !important;writing-mode:horizontal-tb !important;direction:inherit !important;box-sizing:border-box !important;max-width:min(100%,50vw) !important;overflow-wrap:anywhere !important;word-break:break-word !important;min-width:0 !important;}`;
+    const css = `.weblang-translation{color:${colorScheme.color} !important;background:${colorScheme.bg} !important;border:2px dashed ${colorScheme.border} !important;border-radius:6px !important;box-shadow:0 2px 4px rgba(0,0,0,.05) !important;writing-mode:horizontal-tb !important;direction:inherit !important;box-sizing:border-box !important;max-width:min(100%,50vw) !important;overflow-wrap:anywhere !important;word-break:break-word !important;min-width:0 !important;contain:layout !important;isolation:isolate !important;}`;
     if (!styleTag) {
       styleTag = document.createElement('style');
       styleTag.id = styleId;
@@ -95,23 +94,68 @@ export const UI = (() => {
     return null;
   }
 
-  async function injectTranslation(element, translation, mode = 'after') {
+  function findFixedOrAbsoluteLayerParent(element) {
+    let current = element?.parentElement;
+    let depth = 0;
+    while (current && depth < 12) {
+      const style = window.getComputedStyle(current);
+      const isLayered =
+        (style.position === 'fixed' || style.position === 'absolute') &&
+        style.zIndex !== 'auto';
+
+      if (isLayered) {
+        return current;
+      }
+
+      current = current.parentElement;
+      depth += 1;
+    }
+
+    return null;
+  }
+
+  async function injectTranslation(element, translation, mode = 'after', options = {}) {
     if (!translation || translation.length < 2) return;
     if (!element || !element.parentNode) return;
     const prefs = await getUserPreferences();
     const colorScheme = getColorScheme(prefs.translationColor || 'default');
     
     if (mode === 'after') {
-      // Mode after: inject translation sebagai element terpisah
-      if (element.nextElementSibling?.classList.contains('weblang-translation')) {
-        element.nextElementSibling.textContent = translation;
-        applyParagraphSiblingLayout(element.nextElementSibling, element, false);
+      const paragraphId = typeof options.paragraphId === 'string' ? options.paragraphId : '';
+      const existingTranslation = paragraphId
+        ? document.querySelector(`.weblang-translation[data-weblang-paragraph-id="${paragraphId}"]`)
+        : element.nextElementSibling?.classList.contains('weblang-translation')
+          ? element.nextElementSibling
+          : null;
+
+      if (existingTranslation) {
+        existingTranslation.textContent = translation;
+        applyParagraphSiblingLayout(existingTranslation, element, false);
         return;
       }
+
       const div = document.createElement('div');
       div.className = 'weblang-translation';
-      div.style.cssText = `margin:8px 0 12px 0;padding:10px 14px;color:${colorScheme.color};background:${colorScheme.bg};border:2px dashed ${colorScheme.border};border-radius:8px;display:block;line-height:1.55;box-shadow:0 2px 4px rgba(0,0,0,.05);writing-mode:horizontal-tb;direction:inherit;box-sizing:border-box;max-width:min(100%,50vw);overflow-wrap:anywhere;word-break:break-word;min-width:0;`;
+      if (paragraphId) {
+        div.setAttribute('data-weblang-paragraph-id', paragraphId);
+      }
+      div.style.cssText = `margin:8px 0 12px 0;padding:10px 14px;color:${colorScheme.color};background:${colorScheme.bg};border:2px dashed ${colorScheme.border};border-radius:8px;display:block;line-height:1.55;box-shadow:0 2px 4px rgba(0,0,0,.05);writing-mode:horizontal-tb;direction:inherit;box-sizing:border-box;max-width:min(100%,50vw);overflow-wrap:anywhere;word-break:break-word;min-width:0;contain:layout;isolation:isolate;`;
       div.textContent = translation;
+
+      const layerParent = findFixedOrAbsoluteLayerParent(element);
+      if (layerParent && layerParent.contains(element)) {
+        try {
+          applyParagraphSiblingLayout(div, element, false);
+          const directParent = element.parentNode || layerParent;
+          element.nextSibling
+            ? directParent.insertBefore(div, element.nextSibling)
+            : directParent.appendChild(div);
+          return;
+        } catch {
+          // Fallback to regular sibling insertion below.
+        }
+      }
+
       const flexRowParent = getMultiChildFlexRowParent(element);
       const insertAfterWholeRow = !!(flexRowParent?.parentNode);
       applyParagraphSiblingLayout(div, element, insertAfterWholeRow);
@@ -129,8 +173,6 @@ export const UI = (() => {
         }
       } catch { element.textContent = translation; }
     } else {
-      // ⚡ FULL PAGE MODE: HANYA ganti text, TANPA background/highlight seperti Chrome
-      
       if (!element.hasAttribute('data-weblang-original')) {
         element.setAttribute('data-weblang-original', element.textContent);
       }
@@ -138,19 +180,15 @@ export const UI = (() => {
     }
   }
   
-  // Helper function untuk preserve HTML structure saat replace
   function replaceTextPreservingStructure(element, translation) {
-    // Check untuk hyperlinks
     const links = element.querySelectorAll('a[href]');
     if (links.length > 0) {
-      // Ada hyperlink: preserve link functionality, hanya ganti text
       links.forEach(link => {
         const originalHref = link.href;
         const originalTarget = link.target;
         const originalRel = link.rel;
         const originalClass = link.className;
         
-        // Ganti text content tapi preserve semua attributes
         link.textContent = translation;
         link.href = originalHref;
         if (originalTarget) link.target = originalTarget;
@@ -158,13 +196,11 @@ export const UI = (() => {
         if (originalClass) link.className = originalClass;
       });
     } else {
-      // Tidak ada hyperlink: ganti text nodes saja
       const walker = document.createTreeWalker(
         element,
         NodeFilter.SHOW_TEXT,
         {
           acceptNode: (node) => {
-            // Hanya text nodes yang punya content
             return node.nodeValue?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
           }
         },
@@ -177,11 +213,9 @@ export const UI = (() => {
         textNodes.push(node);
       }
       
-      // Replace text nodes dengan translation
       if (textNodes.length === 1) {
         textNodes[0].nodeValue = translation;
       } else if (textNodes.length > 1) {
-        // Multiple text nodes - distribusi translation
         const words = translation.split(' ');
         const wordsPerNode = Math.ceil(words.length / textNodes.length);
         
@@ -192,7 +226,6 @@ export const UI = (() => {
           textNode.nodeValue = nodeText + (endIdx < words.length ? ' ' : '');
         });
       } else {
-        // Fallback: replace entire content
         element.textContent = translation;
       }
     }

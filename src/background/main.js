@@ -83,6 +83,7 @@ async function getTranslationPrefs() {
     "sourceLang",
     "targetLang",
     "translationMode",
+    "translationEngine",
     "quickTranslateEnabled",
     "autoTranslateFromHistory",
   ]);
@@ -91,6 +92,7 @@ async function getTranslationPrefs() {
     sourceLang: prefs.sourceLang || "auto",
     targetLang: prefs.targetLang || "id",
     mode: prefs.translationMode || "paragraph",
+    translationEngine: prefs.translationEngine || "default",
     quickTranslateEnabled: prefs.quickTranslateEnabled !== false,
     autoTranslateFromHistory: prefs.autoTranslateFromHistory !== false,
   };
@@ -137,15 +139,18 @@ async function triggerPageTranslation(tab) {
     mode: prefs.mode,
     sourceLang: prefs.sourceLang,
     targetLang: prefs.targetLang,
+    translationEngine: prefs.translationEngine,
   });
 }
 
 async function triggerHistoryTranslation(tab, entry) {
+  const prefs = await getTranslationPrefs();
   return sendMessageToTab(tab.id, {
     type: "TRANSLATE_PAGE",
     mode: entry.mode || "paragraph",
     sourceLang: entry.sourceLang || "auto",
     targetLang: entry.targetLang || "id",
+    translationEngine: prefs.translationEngine,
   });
 }
 
@@ -302,13 +307,10 @@ function addApiLog(entry) {
  * @param {'AI_SUMMARIZE'|'AI_ANALYZE'|'AI_KEYWORDS'} type
  * @param {string} text
  * @param {string} targetLang
- * @param {string} geminiKey
- * @param {string} geminiModel
+ * @param {object} apiSettings
  */
-async function handleAiRequest(type, text, targetLang, geminiKey, geminiModel) {
-  if (!geminiKey) {
-    return { success: false, error: "Gemini API key not configured" };
-  }
+async function handleAiRequest(type, text, targetLang, apiSettings) {
+  const { geminiKey, geminiModel } = apiSettings;
 
   const methodMap = {
     AI_SUMMARIZE: GeminiAI.summarize,
@@ -321,9 +323,10 @@ async function handleAiRequest(type, text, targetLang, geminiKey, geminiModel) {
     return { success: false, error: `Unknown AI request type: ${type}` };
   }
 
-  const result = await method(text, geminiKey, targetLang, geminiModel);
+  const result = await method(text, geminiKey, targetLang, geminiModel, apiSettings);
 
-  addApiLog({ type, provider: "gemini", success: !!result, targetLang });
+  const providerName = apiSettings.aiProvider || "gemini";
+  addApiLog({ type, provider: providerName, success: !!result, targetLang });
 
   if (result) {
     return { success: true, result };
@@ -363,6 +366,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         "rateLimit",
         "useFreeMode",
         "homeFeatureFlags",
+        "openaiKey",
+        "openaiModel",
+        "openrouterKey",
+        "openrouterModel",
+        "aiProvider",
+        "translationEngine",
+        "geminiModels",
+        "openaiModels",
+        "openrouterModels",
       ]);
       const provider = apiKeys.provider || "google";
 
@@ -397,10 +409,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           apiKeys,
           useFreeMode: apiKeys.useFreeMode !== false,
         });
+        const usedProvider =
+          typeof t?.usedService === "string" && t.usedService.startsWith("ai:")
+            ? t.usedService.replace("ai:", "ai-")
+            : provider;
         if (t?.text) {
           addApiLog({
             type: "TRANSLATE_TEXT",
-            provider,
+            provider: usedProvider,
             success: true,
             from: message.from,
             to: message.to,
@@ -413,7 +429,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         } else {
           addApiLog({
             type: "TRANSLATE_TEXT",
-            provider,
+            provider: usedProvider,
             success: false,
             from: message.from,
             to: message.to,
@@ -514,12 +530,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           useFreeMode: apiKeys.useFreeMode !== false,
           separator,
         });
+        const batchProvider =
+          apiKeys.translationEngine === "ai"
+            ? `ai-${apiKeys.aiProvider || "gemini"}`
+            : provider;
 
         const hasResults = results && results.some(r => r !== null && r !== undefined);
         if (hasResults) {
           addApiLog({
             type: "TRANSLATE_BATCH",
-            provider,
+            provider: batchProvider,
             success: true,
             from: message.from,
             to: message.to,
@@ -534,7 +554,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         } else {
           addApiLog({
             type: "TRANSLATE_BATCH",
-            provider,
+            provider: batchProvider,
             success: false,
             from: message.from,
             to: message.to,
@@ -575,8 +595,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           message.type,
           message.text,
           message.targetLang || "id",
-          apiKeys.geminiKey,
-          apiKeys.geminiModel,
+          apiKeys,
         );
         sendResponse(response);
         return;
@@ -771,6 +790,84 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         } catch (e) {
           console.error("Export translation error:", e);
           sendResponse({ success: false, error: e.message || "Export failed" });
+        }
+        return;
+      }
+
+      // ----- Direct PDF file download -----
+      if (message.type === "DOWNLOAD_PDF_FILE") {
+        if (!isFeatureEnabled(apiKeys.homeFeatureFlags, "pdfTranslator")) {
+          sendResponse({
+            success: false,
+            error: "PDF Translator is disabled in settings",
+          });
+          return;
+        }
+
+        try {
+          await chrome.downloads.download({
+            url: message.dataUrl,
+            filename: message.filename || "weblang-translation.pdf",
+            conflictAction: "uniquify",
+            saveAs: true,
+          });
+          sendResponse({ success: true });
+        } catch (e) {
+          console.error("PDF download error:", e);
+          sendResponse({ success: false, error: e.message || "Download failed" });
+        }
+        return;
+      }
+
+
+      // ----- PDF batch translation -----
+      if (message.type === "TRANSLATE_PDF_BATCH") {
+        if (!isFeatureEnabled(apiKeys.homeFeatureFlags, "pdfTranslator")) {
+          sendResponse({
+            success: false,
+            error: "PDF Translator is disabled in settings",
+          });
+          return;
+        }
+
+        const results = await UniversalTranslator.translateBatch({
+          texts: message.texts,
+          from: message.from,
+          to: message.to,
+          provider,
+          apiKeys,
+          useFreeMode: apiKeys.useFreeMode !== false,
+        });
+        const pdfProvider =
+          apiKeys.translationEngine === "ai"
+            ? `ai-${apiKeys.aiProvider || "gemini"}`
+            : provider;
+
+        const hasResults =
+          results && results.some((r) => r !== null && r !== undefined);
+        if (hasResults) {
+          addApiLog({
+            type: "TRANSLATE_PDF_BATCH",
+            provider: pdfProvider,
+            success: true,
+            from: message.from,
+            to: message.to,
+            count: message.texts.length,
+          });
+          sendResponse({ success: true, translations: results });
+        } else {
+          addApiLog({
+            type: "TRANSLATE_PDF_BATCH",
+            provider: pdfProvider,
+            success: false,
+            from: message.from,
+            to: message.to,
+            count: message.texts.length,
+          });
+          sendResponse({
+            success: false,
+            error: "PDF batch translation failed",
+          });
         }
         return;
       }

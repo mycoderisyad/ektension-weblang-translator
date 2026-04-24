@@ -1,8 +1,24 @@
 import { TranslateProvider } from './providers.js';
+import { GeminiAI } from './aiService.js';
 
 export const UniversalTranslator = (() => {
   const PROVIDER_TIMEOUT_MS = 15000;
   const DEFAULT_BATCH_SEPARATOR = '\n\u200B\n';
+
+  function hasAiProviderKey(apiKeys = {}) {
+    const aiProvider = apiKeys.aiProvider || 'gemini';
+    if (aiProvider === 'openai') {
+      return !!apiKeys.openaiKey?.trim();
+    }
+    if (aiProvider === 'openrouter') {
+      return !!apiKeys.openrouterKey?.trim();
+    }
+    return !!apiKeys.geminiKey?.trim();
+  }
+
+  function shouldUseAiEngine(apiKeys = {}) {
+    return apiKeys.translationEngine === 'ai' && hasAiProviderKey(apiKeys);
+  }
 
   function withTimeout(promise, providerName, timeoutMs = PROVIDER_TIMEOUT_MS) {
     return Promise.race([
@@ -19,6 +35,18 @@ export const UniversalTranslator = (() => {
     }
     if (from !== 'auto' && from === to) {
       return { text, detectedLang: from, usedService: 'SAME_LANG' };
+    }
+
+    if (shouldUseAiEngine(apiKeys)) {
+      const translations = await GeminiAI.translateTexts([text], from, to, apiKeys);
+      const translated = translations?.[0];
+      if (translated && translated.trim()) {
+        return {
+          text: translated,
+          detectedLang: from,
+          usedService: `ai:${apiKeys.aiProvider || 'gemini'}`,
+        };
+      }
     }
 
     let apis = [];
@@ -49,8 +77,7 @@ export const UniversalTranslator = (() => {
         if (result && typeof result === 'object' && result.text && result.text !== text && result.text.length > 0) {
           return result;
         }
-      } catch (error) {
-        console.warn(`[Translator] ${api.name} failed:`, error?.message || error);
+      } catch {
         continue;
       }
     }
@@ -65,6 +92,14 @@ export const UniversalTranslator = (() => {
 
     const batchSeparator = separator || DEFAULT_BATCH_SEPARATOR;
 
+    if (shouldUseAiEngine(apiKeys)) {
+      const aiResults = await GeminiAI.translateTexts(texts, from, to, apiKeys);
+      const hasAiResults = aiResults && aiResults.some((result) => typeof result === 'string' && result.trim());
+      if (hasAiResults) {
+        return aiResults;
+      }
+    }
+
     // Try batch API first (Google free batch)
     if (useFreeMode || !apiKeys?.googleKey) {
       try {
@@ -75,8 +110,8 @@ export const UniversalTranslator = (() => {
         if (batchResult && Array.isArray(batchResult) && batchResult.length === texts.length) {
           return batchResult;
         }
-      } catch (err) {
-        console.warn('[Translator] Batch API failed, falling back to joined:', err?.message || err);
+      } catch {
+        // Fall through to the next strategy.
       }
     }
 
@@ -100,10 +135,8 @@ export const UniversalTranslator = (() => {
         if (split.length === texts.length) {
           return split;
         }
-        // If split length doesn't match, try to salvage what we can
+
         if (split.length > 0) {
-          console.warn(`[Translator] Batch split mismatch: expected ${texts.length}, got ${split.length}`);
-          // Return what we have, pad with nulls if needed
           const result = split.slice(0, texts.length);
           while (result.length < texts.length) {
             result.push(null);
@@ -111,8 +144,8 @@ export const UniversalTranslator = (() => {
           return result;
         }
       }
-    } catch (err) {
-      console.warn('[Translator] Joined batch fallback failed:', err?.message || err);
+    } catch {
+      // Fall through to single translation fallback.
     }
 
     // Fallback: translate one by one

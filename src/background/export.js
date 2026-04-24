@@ -64,7 +64,7 @@ const PDF_BASE_CSS = `
     line-height: 1.65; font-size: 13px;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
-  .header { margin-bottom: 28px; padding-bottom: 16px; border-bottom: 3px solid #2563eb; }
+  .header { margin-bottom: 28px; padding-bottom: 16px; border-bottom: 3px solid #f59e3a; }
   .header h1 { margin: 0 0 4px; font-size: 22px; font-weight: 700; color: #1e293b; }
   .header .meta { color: #64748b; font-size: 11px; line-height: 1.6; }
   .header .meta span { display: inline-block; margin-right: 16px; }
@@ -105,7 +105,7 @@ function buildTranslationPdfHtml({ originalTexts, translatedTexts, mode, sourceL
     .th-src { background: #f1f5f9; color: #334155; width: 50%; font-weight: 600; }
     .th-tgt { background: #f8fafc; color: #0f172a; width: 50%; font-weight: 600; }
     .tbl .stripe td { background: #fafafa; }
-    .single-col p { margin: 0 0 12px; padding: 10px 14px; background: #f8fafc; border-left: 3px solid #2563eb; border-radius: 4px; font-size: 13px; line-height: 1.7; }
+    .single-col p { margin: 0 0 12px; padding: 10px 14px; background: #f8fafc; border-left: 3px solid #f59e3a; border-radius: 4px; font-size: 13px; line-height: 1.7; }
   `;
   return wrapPdfPage(displayTitle, meta.join(''), body, extraCss);
 }
@@ -128,6 +128,7 @@ function buildAiPdfHtml({ content, title: aiTitle, url }) {
   `;
   return wrapPdfPage(displayTitle, meta.join(''), `<div class="ai-body">${markdownToHtml(content)}</div>`, extraCss);
 }
+
 
 function wrapPdfPage(title, metaHtml, bodyHtml, extraCss = '') {
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${esc(title)}</title>

@@ -150,3 +150,64 @@ button[type="submit"]:focus {
 }
 
   .test-btn:hover  { background: var(--color-primary); color: var(--color-primary-contrast); border-color: var(--color-primary-dark); }
+
+/* ─── Collapsible Group (details/summary) ──────────── */
+.collapsible-group {
+  border: 1px solid var(--border-options);
+  border-radius: var(--radius-lg);
+  margin-bottom: var(--sp-4);
+  background: var(--surface-card-soft);
+}
+
+.collapsible-group summary {
+  padding: var(--sp-3) var(--sp-4);
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--text-options);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  user-select: none;
+  transition: background var(--transition-base);
+  border-radius: var(--radius-lg);
+}
+
+.collapsible-group summary:hover {
+  background: var(--surface-overlay);
+}
+
+.collapsible-group summary::-webkit-details-marker { display: none; }
+
+.collapsible-group summary::after {
+  content: '';
+  border: solid var(--text-secondary);
+  border-width: 0 2px 2px 0;
+  padding: 3px;
+  transform: rotate(45deg);
+  transition: transform var(--transition-base);
+  flex-shrink: 0;
+  margin-left: var(--sp-3);
+}
+
+.collapsible-group[open] summary::after {
+  transform: rotate(-135deg);
+}
+
+.collapsible-group .collapsible-content {
+  padding: 0 var(--sp-4) var(--sp-4);
+}
+
+.model-custom-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.model-custom-row .test-btn {
+  margin-top: 7px;
+  width: auto;
+  min-width: 72px;
+}

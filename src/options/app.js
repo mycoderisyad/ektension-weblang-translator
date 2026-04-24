@@ -15,15 +15,24 @@ const DEFAULT_SETTINGS = {
   enableAiService: true,
   enableGeminiTts: true,
   geminiModel: '',
+  geminiModels: [],
   geminiTtsVoice: DEFAULT_GEMINI_TTS_VOICE,
   provider: 'google',
   useFreeMode: false,
+  translationEngine: 'default',
   quickTranslateEnabled: true,
   autoTranslateFromHistory: true,
   translationColor: 'default',
   defaultSourceLang: 'auto',
   defaultTargetLang: 'id',
-  homeFeatureFlags: DEFAULT_HOME_FEATURE_FLAGS
+  homeFeatureFlags: DEFAULT_HOME_FEATURE_FLAGS,
+  openaiKey: '',
+  openaiModel: '',
+  openaiModels: [],
+  openrouterKey: '',
+  openrouterModel: '',
+  openrouterModels: [],
+  aiProvider: 'gemini',
 };
 
 async function loadSettings() {
@@ -34,15 +43,24 @@ async function loadSettings() {
     'enableAiService',
     'enableGeminiTts',
     'geminiModel',
+    'geminiModels',
     'geminiTtsVoice',
     'provider',
     'useFreeMode',
+    'translationEngine',
     'quickTranslateEnabled',
     'autoTranslateFromHistory',
     'translationColor',
     'defaultSourceLang',
     'defaultTargetLang',
-    'homeFeatureFlags'
+    'homeFeatureFlags',
+    'openaiKey',
+    'openaiModel',
+    'openaiModels',
+    'openrouterKey',
+    'openrouterModel',
+    'openrouterModels',
+    'aiProvider',
   ]);
 }
 

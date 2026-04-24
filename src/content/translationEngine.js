@@ -27,6 +27,7 @@ export const TranslationEngine = (() => {
   const FULLPAGE_MUTATION_DEBOUNCE_MS = 180;
   const PARAGRAPH_SCAN_DEBOUNCE_MS = 160;
   const PARAGRAPH_MUTATION_ATTRIBUTES = ['class', 'style', 'hidden', 'open', 'aria-expanded'];
+  const PARAGRAPH_ID_ATTR = 'data-weblang-paragraph-id';
 
   let isTranslatingFlag = false;
   let isObserverTranslationActive = false;
@@ -137,6 +138,12 @@ export const TranslationEngine = (() => {
     let added = 0;
 
     for (const element of elements) {
+      if (!(element instanceof Element)) {
+        continue;
+      }
+
+      ensureParagraphId(session, element);
+
       if (session.discoveredElements.has(element)) {
         continue;
       }
@@ -154,11 +161,50 @@ export const TranslationEngine = (() => {
     }
   }
 
+  function ensureParagraphId(session, element) {
+    if (!(element instanceof Element) || !session) {
+      return '';
+    }
+
+    const existing = element.getAttribute(PARAGRAPH_ID_ATTR);
+    if (existing) {
+      return existing;
+    }
+
+    const nextId = `wlp-${Date.now().toString(36)}-${session.nextParagraphId++}`;
+    element.setAttribute(PARAGRAPH_ID_ATTR, nextId);
+    return nextId;
+  }
+
+  function getParagraphTranslationElement(element) {
+    if (!(element instanceof Element)) {
+      return null;
+    }
+
+    const paragraphId = element.getAttribute(PARAGRAPH_ID_ATTR);
+    if (paragraphId) {
+      const linked = document.querySelector(
+        `.weblang-translation[data-weblang-paragraph-id="${paragraphId}"]`
+      );
+      if (linked) {
+        return linked;
+      }
+    }
+
+    if (element.nextElementSibling?.classList?.contains('weblang-translation')) {
+      return element.nextElementSibling;
+    }
+
+    return null;
+  }
+
   function collectPendingParagraphs(session) {
     return TextSelector.getVisibleParagraphs().filter((element) => {
+      const existingTranslation = getParagraphTranslationElement(element);
       return (
         !element.hasAttribute('data-weblang-processed') &&
-        !session.processingElements.has(element)
+        !session.processingElements.has(element) &&
+        !existingTranslation
       );
     });
   }
@@ -691,10 +737,24 @@ export const TranslationEngine = (() => {
     return true;
   }
 
-  async function injectParagraphTranslation(element, translation, originalText) {
+  async function injectParagraphTranslation(session, element, translation, originalText) {
+    if (!(element instanceof Element) || !translation?.trim()) {
+      return false;
+    }
+
+    const paragraphId = ensureParagraphId(session, element);
+    const existingTranslation = getParagraphTranslationElement(element);
+    if (
+      element.hasAttribute('data-weblang-processed') &&
+      existingTranslation &&
+      existingTranslation.textContent?.trim() === translation.trim()
+    ) {
+      return false;
+    }
+
     applyingTranslation = true;
     try {
-      await UI.injectTranslation(element, translation, 'after');
+      await UI.injectTranslation(element, translation, 'after', { paragraphId });
       TextSelector.markAsProcessed(element, originalText);
       translationData.originalTexts.push(originalText);
       translationData.translatedTexts.push(translation);
@@ -743,7 +803,7 @@ export const TranslationEngine = (() => {
         continue;
       }
 
-      const applied = await injectParagraphTranslation(paragraphs[i], cachedResults[i], paraTexts[i]);
+      const applied = await injectParagraphTranslation(session, paragraphs[i], cachedResults[i], paraTexts[i]);
       if (!applied) {
         continue;
       }
@@ -813,6 +873,7 @@ export const TranslationEngine = (() => {
           const indices = uncachedGroups.get(batch[i]) || [];
           for (const globalIndex of indices) {
             const applied = await injectParagraphTranslation(
+              session,
               paragraphs[globalIndex],
               translation,
               batch[i]
@@ -1234,6 +1295,7 @@ export const TranslationEngine = (() => {
       element.removeAttribute('data-weblang-processed');
       element.removeAttribute('data-weblang-original');
       element.removeAttribute('data-weblang-tooltip');
+      element.removeAttribute(PARAGRAPH_ID_ATTR);
     });
 
     Tooltip.disable();

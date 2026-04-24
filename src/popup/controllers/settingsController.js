@@ -6,6 +6,11 @@ function updateModeIndicator(prefs) {
   const modeText = document.getElementById('modeText');
   if (!modeText) return;
 
+  if (prefs.translationEngine === 'ai') {
+    modeText.textContent = `AI Mode (${prefs.aiProvider || 'gemini'})`;
+    return;
+  }
+
   const provider = prefs.provider || 'google';
   const useFreeMode = prefs.useFreeMode !== false;
   const hasGoogleKey = !!prefs.googleKey?.trim();
@@ -46,11 +51,13 @@ export function createSettingsController({ sendToContent, sendToBackground, ensu
       'sourceLang',
       'targetLang',
       'translationMode',
+      'translationEngine',
       'quickTranslateEnabled',
       'showOriginalOnHover',
       'translationColor',
       'provider',
       'useFreeMode',
+      'aiProvider',
       'autoTranslateFromHistory',
       'googleKey',
       'azureKey',
@@ -60,12 +67,14 @@ export function createSettingsController({ sendToContent, sendToBackground, ensu
     const source = document.getElementById('sourceLang');
     const target = document.getElementById('targetLang');
     const mode = document.getElementById('mode');
+    const engine = document.getElementById('homeTranslationEngine');
     const qtSwitch = document.getElementById('qtSwitch');
     const autoHistorySwitch = document.getElementById('autoHistorySwitch');
 
     if (source) source.value = prefs.sourceLang || 'auto';
     if (target) target.value = prefs.targetLang || 'id';
     if (mode) mode.value = prefs.translationMode || 'paragraph';
+    if (engine) engine.value = prefs.translationEngine || 'default';
     if (qtSwitch) qtSwitch.checked = prefs.quickTranslateEnabled !== false;
     if (autoHistorySwitch) autoHistorySwitch.checked = prefs.autoTranslateFromHistory !== false;
 
@@ -84,7 +93,8 @@ export function createSettingsController({ sendToContent, sendToBackground, ensu
     const sourceLang = document.getElementById('sourceLang')?.value || 'auto';
     const targetLang = document.getElementById('targetLang')?.value || 'id';
     const translationMode = document.getElementById('mode')?.value || 'paragraph';
-    await StorageUtils.set({ sourceLang, targetLang, translationMode });
+    const translationEngine = document.getElementById('homeTranslationEngine')?.value || 'default';
+    await StorageUtils.set({ sourceLang, targetLang, translationMode, translationEngine });
   }
 
   async function refreshApiMonitor() {
@@ -160,6 +170,7 @@ export function createSettingsController({ sendToContent, sendToBackground, ensu
     });
 
     const qtSwitch = document.getElementById('qtSwitch');
+    const autoHistorySwitch = document.getElementById('autoHistorySwitch');
     if (qtSwitch) {
       qtSwitch.addEventListener('change', async () => {
         const enabled = qtSwitch.checked;
@@ -192,11 +203,34 @@ export function createSettingsController({ sendToContent, sendToBackground, ensu
     document.getElementById('sourceLang')?.addEventListener('change', saveCurrentPrefs);
     document.getElementById('targetLang')?.addEventListener('change', saveCurrentPrefs);
     document.getElementById('mode')?.addEventListener('change', saveCurrentPrefs);
+    document.getElementById('homeTranslationEngine')?.addEventListener('change', saveCurrentPrefs);
     document.getElementById('viewApiLogs')?.addEventListener('click', showApiLogs);
 
     chrome.storage.onChanged.addListener((changes, areaName) => {
-      if (areaName === 'sync' && changes.homeFeatureFlags) {
+      if (areaName !== 'sync') {
+        return;
+      }
+
+      if (changes.homeFeatureFlags) {
         applyFeatureVisibility(changes.homeFeatureFlags.newValue);
+      }
+
+      if (changes.translationEngine) {
+        const homeEngine = document.getElementById('homeTranslationEngine');
+        if (homeEngine) {
+          homeEngine.value = changes.translationEngine.newValue || 'default';
+        }
+      }
+
+      if (
+        changes.translationEngine ||
+        changes.aiProvider ||
+        changes.provider ||
+        changes.useFreeMode ||
+        changes.googleKey ||
+        changes.azureKey
+      ) {
+        loadPrefsIntoUI();
       }
     });
 

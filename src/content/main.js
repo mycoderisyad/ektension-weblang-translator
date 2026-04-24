@@ -253,11 +253,11 @@ if (!__g.__WEBLANG_CS_INIT) {
               );
             });
 
-            if (!cssInjectResult.success) {
-              throw new Error(cssInjectResult.error || 'Failed to inject AI popup CSS');
+            if (cssInjectResult.success) {
+              __g.__WEBLANG_AI_CSS_READY = true;
+            } else {
+              console.warn('AI popup CSS injection failed, using fallback styles:', cssInjectResult.error);
             }
-
-            __g.__WEBLANG_AI_CSS_READY = true;
           }
 
           const aiPopup = new AIPopup();

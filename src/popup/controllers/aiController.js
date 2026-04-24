@@ -48,15 +48,20 @@ export function createAiController({ sendToContent, sendToBackground, ensureCont
       aiLastUpdatedAt: Date.now()
     });
 
-    const showPopupResponse = await sendToContent({
-      type: 'SHOW_AI_POPUP',
-      result: response.result,
-      aiType,
-      targetLang
-    });
+    const showPopupResponse = await sendToContent(
+      {
+        type: 'SHOW_AI_POPUP',
+        result: response.result,
+        aiType,
+        targetLang
+      },
+      12000
+    );
 
     if (!showPopupResponse?.success) {
-      alert(`${aiType.replace('AI_', '')} Result:\n\n${response.result}`);
+      setStatus(`AI analysis complete, but popup failed: ${showPopupResponse?.error || 'Unknown error'}`);
+      setTimeout(() => setStatus(''), 4000);
+      return;
     }
 
     setStatus('AI analysis complete!');

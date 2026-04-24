@@ -13,10 +13,122 @@ class AIPopup {
     this.boundHandleOutsideClick = this.handleOutsideClick.bind(this);
   }
 
+  ensureFallbackStyles() {
+    if (document.getElementById('weblang-ai-popup-fallback-style')) {
+      return;
+    }
+
+    const style = document.createElement('style');
+    style.id = 'weblang-ai-popup-fallback-style';
+    style.textContent = `
+      .weblang-ai-popup {
+        position: fixed;
+        z-index: 2147483647;
+        width: min(520px, calc(100vw - 24px));
+        height: min(440px, calc(100vh - 32px));
+        min-width: 300px;
+        min-height: 220px;
+        max-width: calc(100vw - 16px);
+        max-height: calc(100vh - 20px);
+        display: flex;
+        flex-direction: column;
+        border: 2px dashed var(--weblang-ai-border, #bdb7aa);
+        border-radius: 14px;
+        background: var(--weblang-ai-bg, #dcd7c9);
+        color: var(--weblang-ai-text, #2c3e50);
+        box-shadow: 0 20px 44px rgba(0, 0, 0, 0.28);
+        overflow: hidden;
+        resize: both;
+        opacity: 0;
+        transform: translateY(12px) scale(0.98);
+        transition: opacity 0.18s ease, transform 0.18s ease;
+        font-family: Georgia, "Times New Roman", serif;
+      }
+      .weblang-ai-popup-visible { opacity: 1; transform: translateY(0) scale(1); }
+      .weblang-ai-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--weblang-ai-border, #bdb7aa);
+        background: rgba(255, 255, 255, 0.18);
+        cursor: move;
+      }
+      .weblang-ai-title { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; }
+      .weblang-ai-title-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 34px;
+        height: 24px;
+        padding: 0 9px;
+        border-radius: 999px;
+        border: 1px solid rgba(44, 62, 80, 0.12);
+        background: rgba(255, 255, 255, 0.34);
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .weblang-ai-close {
+        width: 30px;
+        height: 30px;
+        border: none;
+        border-radius: 8px;
+        color: inherit;
+        background: transparent;
+        cursor: pointer;
+      }
+      .weblang-ai-content { padding: 16px; flex: 1 1 auto; min-height: 0; overflow: auto; }
+      .weblang-ai-result { font-size: 15px; line-height: 1.65; word-break: break-word; }
+      .weblang-ai-footer {
+        display: flex;
+        gap: 8px;
+        justify-content: flex-end;
+        padding: 12px 14px 14px;
+        border-top: 1px solid var(--weblang-ai-border, #bdb7aa);
+        background: rgba(255, 255, 255, 0.16);
+      }
+      .weblang-ai-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 36px;
+        padding: 0 12px;
+        border-radius: 9px;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        border: 1px solid var(--weblang-ai-border, #bdb7aa);
+        color: inherit;
+        background: rgba(255, 255, 255, 0.28);
+      }
+      .weblang-ai-btn-solid { background: rgba(255, 255, 255, 0.44); }
+      .weblang-ai-toast {
+        position: fixed;
+        right: 18px;
+        bottom: 18px;
+        z-index: 2147483647;
+        padding: 10px 14px;
+        border-radius: 10px;
+        background: var(--weblang-ai-bg, #dcd7c9);
+        border: 1px solid var(--weblang-ai-border, #bdb7aa);
+        color: var(--weblang-ai-text, #2c3e50);
+        opacity: 0;
+        transform: translateY(10px);
+        transition: opacity 0.18s ease, transform 0.18s ease;
+      }
+      .weblang-ai-toast-visible { opacity: 1; transform: translateY(0); }
+    `;
+    document.head.appendChild(style);
+  }
+
   async show(result, type) {
     this.hide(true);
     this.currentType = type;
     this.theme = await this.getTheme();
+    this.ensureFallbackStyles();
 
     const popup = document.createElement('div');
     popup.className = 'weblang-ai-popup';

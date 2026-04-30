@@ -3,6 +3,22 @@
 export const MESSAGE_TIMEOUT_MS = 45000;
 export const BATCH_RETRY_DELAYS = [800, 2000, 4000];
 
+export function getSelectedTranslationEngine() {
+  return new Promise((resolve) => {
+    try {
+      chrome.storage.sync.get(['translationEngine'], (data) => {
+        if (chrome.runtime.lastError) {
+          resolve('default');
+          return;
+        }
+        resolve(data?.translationEngine || 'default');
+      });
+    } catch {
+      resolve('default');
+    }
+  });
+}
+
 /**
  * Send message to background with timeout
  * @param {Object} message - Message to send
@@ -106,7 +122,10 @@ export async function translateBatch(texts, fromLang, toLang) {
  * @returns {Promise<string[]>} Array of translations (null for failures)
  */
 export async function translateBatchWithRetry(texts, fromLang, toLang, maxRetries = 3, shouldStopFn = null) {
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
+  const selectedEngine = await getSelectedTranslationEngine();
+  const effectiveRetries = selectedEngine === 'ai' ? 1 : maxRetries;
+
+  for (let attempt = 0; attempt < effectiveRetries; attempt++) {
     if (shouldStopFn && shouldStopFn()) {
       return Array(texts.length).fill(null);
     }
@@ -118,9 +137,9 @@ export async function translateBatchWithRetry(texts, fromLang, toLang, maxRetrie
       return results;
     }
 
-    if (attempt < maxRetries - 1) {
+    if (attempt < effectiveRetries - 1) {
       const delay = BATCH_RETRY_DELAYS[attempt] || 1000;
-      console.warn(`[API] Batch retry ${attempt + 1}/${maxRetries} after ${delay}ms`);
+      console.warn(`[API] Batch retry ${attempt + 1}/${effectiveRetries} after ${delay}ms`);
       await new Promise(r => setTimeout(r, delay));
     }
   }
@@ -138,6 +157,11 @@ export async function translateBatchWithRetry(texts, fromLang, toLang, maxRetrie
  */
 export async function translateSingle(text, fromLang, toLang) {
   if (!text || text.trim().length < 2) {
+    return null;
+  }
+
+  const selectedEngine = await getSelectedTranslationEngine();
+  if (selectedEngine === 'ai') {
     return null;
   }
 

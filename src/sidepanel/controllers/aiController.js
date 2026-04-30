@@ -2,7 +2,42 @@ import { StorageUtils } from '../../common/storage.js';
 import { isFeatureEnabled } from '../../common/featureFlags.js';
 
 export function createAiController({ sendToContent, sendToBackground, ensureContentScript, setStatus }) {
+  const BUTTON_CONFIG = {
+    AI_SUMMARIZE: { id: 'summarizeBtn', idleLabel: 'Summarize', busyLabel: 'Summarizing...' },
+    AI_ANALYZE: { id: 'analyzeBtn', idleLabel: 'Analyze', busyLabel: 'Analyzing...' },
+    AI_KEYWORDS: { id: 'keywordsBtn', idleLabel: 'Keywords', busyLabel: 'Extracting...' },
+  };
+  let isProcessing = false;
+
+  function setButtonsBusy(activeType, busy) {
+    Object.entries(BUTTON_CONFIG).forEach(([type, config]) => {
+      const button = document.getElementById(config.id);
+      if (!button) {
+        return;
+      }
+
+      if (!button.dataset.originalHtml) {
+        button.dataset.originalHtml = button.innerHTML;
+      }
+
+      button.disabled = busy;
+      if (busy) {
+        button.textContent = type === activeType ? config.busyLabel : config.idleLabel;
+      } else {
+        button.innerHTML = button.dataset.originalHtml;
+      }
+    });
+  }
+
   async function handleAIRequest(aiType, statusMessage) {
+    if (isProcessing) {
+      return;
+    }
+
+    isProcessing = true;
+    setButtonsBusy(aiType, true);
+
+    try {
     const prefs = await StorageUtils.get(['homeFeatureFlags']);
     if (!isFeatureEnabled(prefs.homeFeatureFlags, 'aiAnalysis')) {
       setStatus('AI Analysis is disabled in settings');
@@ -66,6 +101,10 @@ export function createAiController({ sendToContent, sendToBackground, ensureCont
 
     setStatus('AI analysis complete!');
     setTimeout(() => setStatus(''), 2500);
+    } finally {
+      isProcessing = false;
+      setButtonsBusy(aiType, false);
+    }
   }
 
   function bind() {

@@ -15,7 +15,8 @@ src/
 │   ├── translator.js        # Translation orchestration (batch, cache, rate-limit)
 │   ├── providers.js         # Translation provider implementations (Google, Microsoft, etc.)
 │   ├── aiService.js         # Gemini AI integration (summarize, analyze, custom prompt)
-│   └── export.js            # Export translations (TXT, CSV, JSON)
+│   ├── aiProviders.js       # AI provider abstraction layer
+│   └── export.js            # Export translations (TXT, PDF via print)
 ├── content/                 # Content scripts injected into web pages
 │   ├── main.js              # Content script entry: message handling, orchestration
 │   ├── translationEngine.js # Full-page & partial translation engine with batching
@@ -36,8 +37,10 @@ src/
 │   ├── aiPopup.js           # AI analysis popup overlay
 │   ├── tts.js               # Text-to-Speech playback
 │   ├── ui.js                # Content script UI helpers (progress bar, banners)
-│   └── domUtils.js          # DOM utility functions
+│   └── translationLifecycle.js # Translation lifecycle events
 ├── common/                  # Shared modules used by both background & content
+│   ├── colorSchemes.js      # Translation highlight color schemes (single source of truth)
+│   ├── extensionContext.js  # Chrome extension context validity check
 │   ├── languages.js         # Supported language list
 │   ├── storage.js           # Chrome storage wrappers
 │   ├── history.js           # Translation history management
@@ -46,9 +49,27 @@ src/
 │   ├── rateLimiter.js       # API rate limiter
 │   ├── runtimeEvents.js     # Chrome runtime event helpers
 │   └── geminiTts.js         # Gemini TTS integration
-├── popup/                   # Side panel / popup UI (HTML + JS)
+├── sidepanel/               # Side panel UI (HTML + JS, modular architecture)
+│   ├── sidepanel.html       # Lean HTML shell (views rendered by JS)
+│   ├── main.js              # Side panel entry: view rendering, controller init
+│   ├── views/               # View modules (HTML generators)
+│   │   ├── headerView.js    # App header with theme/settings buttons
+│   │   ├── mainView.js      # Main view sections (translation, color, AI, history)
+│   │   └── settingsView.js  # Embedded settings form
+│   ├── controllers/         # Controller modules
+│   │   ├── translateController.js  # Page translation actions
+│   │   ├── aiController.js         # AI analysis actions
+│   │   ├── exportController.js     # Export actions
+│   │   ├── settingsController.js   # Settings/preferences sync
+│   │   └── historyController.js    # Translation history
+│   └── utils/
+│       └── messaging.js     # Chrome messaging helpers
 ├── options/                 # Options/settings page (HTML + JS)
 └── styles/                  # CSS stylesheets
+    ├── sidepanel/           # Side panel styles
+    ├── options/             # Options page styles
+    ├── content/             # Content script styles
+    └── shared/              # Shared CSS tokens & components
 ```
 
 Key files at root:
@@ -69,7 +90,7 @@ There is no automated test suite. Manual testing requires:
 1. Build the extension (`npm run build` or start `npm run dev`)
 2. Open `chrome://extensions`, enable Developer mode
 3. Click "Load unpacked" and select the `build/` folder
-4. Navigate to any web page and interact with the extension popup/side panel
+4. Navigate to any web page and interact with the extension side panel
 
 ### Key Features
 
@@ -81,7 +102,7 @@ There is no automated test suite. Manual testing requires:
 - **Context menu** integration (right-click to translate selection)
 - **Keyboard shortcuts**: `Ctrl+Shift+T` (translate page), `Ctrl+Shift+Q` (toggle quick translate)
 - **Dark/light theme** toggle in the side panel
-- **Translation history** and export (TXT, CSV, JSON)
+- **Translation history** and export (TXT, PDF)
 - **Translation caching** and rate limiting for API efficiency
 - **Site-specific adapters** for Wikipedia, Medium, Twitter (modular architecture)
 
@@ -113,3 +134,4 @@ The `docs/` folder is configured for GitHub Pages via Jekyll (cayman theme). The
 - Full-page translation uses batching to avoid browser lag. Changes to batch size or concurrency in `translationEngine.js` should be tested carefully on large pages.
 - The release workflow auto-bumps the patch version; do not manually bump the version in `manifest.json` before pushing to `main`.
 - Site adapters in `siteAdapters/` handle site-specific DOM quirks. Add new adapters for sites with unusual DOM structures.
+- The side panel HTML is a lean shell; all view content is rendered by JS modules in `sidepanel/views/`. Do not add inline HTML to `sidepanel.html`.

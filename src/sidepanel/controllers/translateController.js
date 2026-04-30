@@ -183,7 +183,8 @@ export function createTranslateController({
     }
 
     const mode = document.getElementById('mode')?.value || 'paragraph';
-    const translationEngine = document.getElementById('homeTranslationEngine')?.value || 'default';
+    const selectedEngine = document.getElementById('homeTranslationEngine')?.value || 'default';
+    const translationEngine = selectedEngine;
     const sourceLang = document.getElementById('sourceLang')?.value || 'auto';
     const targetLang = document.getElementById('targetLang')?.value || 'id';
     const activeTab = await getActiveTab?.();

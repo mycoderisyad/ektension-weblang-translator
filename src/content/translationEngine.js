@@ -3,6 +3,7 @@ import { UI } from './ui.js';
 import { Tooltip } from './tooltip.js';
 import {
   translateBatchWithRetry,
+  getSelectedTranslationEngine,
   translateSingle,
 } from './translationEngine/api.js';
 import { packIntoBatches } from './translationEngine/batching.js';
@@ -28,6 +29,8 @@ export const TranslationEngine = (() => {
   const PARAGRAPH_SCAN_DEBOUNCE_MS = 160;
   const PARAGRAPH_MUTATION_ATTRIBUTES = ['class', 'style', 'hidden', 'open', 'aria-expanded'];
   const PARAGRAPH_ID_ATTR = 'data-weblang-paragraph-id';
+  const AI_BATCH_CHAR_LIMIT = 6000;
+  const AI_BATCH_ITEM_LIMIT = 18;
 
   let isTranslatingFlag = false;
   let isObserverTranslationActive = false;
@@ -81,6 +84,37 @@ export const TranslationEngine = (() => {
 
   function yieldToMainThread() {
     return new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  async function isAiEngineSelected() {
+    const selectedEngine = await getSelectedTranslationEngine();
+    return selectedEngine === 'ai';
+  }
+
+  async function buildTextBatches(texts) {
+    if (!Array.isArray(texts) || texts.length === 0) {
+      return [];
+    }
+
+    const aiSelected = await isAiEngineSelected();
+    const rawBatches = packIntoBatches(texts, aiSelected ? AI_BATCH_CHAR_LIMIT : undefined);
+    if (!aiSelected) {
+      return rawBatches;
+    }
+
+    const normalizedBatches = [];
+    for (const batch of rawBatches) {
+      if (batch.length <= AI_BATCH_ITEM_LIMIT) {
+        normalizedBatches.push(batch);
+        continue;
+      }
+
+      for (let i = 0; i < batch.length; i += AI_BATCH_ITEM_LIMIT) {
+        normalizedBatches.push(batch.slice(i, i + AI_BATCH_ITEM_LIMIT));
+      }
+    }
+
+    return normalizedBatches;
   }
 
   function cleanupParagraphSession(session = paragraphSession) {
@@ -200,13 +234,39 @@ export const TranslationEngine = (() => {
 
   function collectPendingParagraphs(session) {
     return TextSelector.getVisibleParagraphs().filter((element) => {
+      const paragraphId = ensureParagraphId(session, element);
       const existingTranslation = getParagraphTranslationElement(element);
       return (
         !element.hasAttribute('data-weblang-processed') &&
+        !element.hasAttribute('data-weblang-processing') &&
         !session.processingElements.has(element) &&
+        !session.failedParagraphIds.has(paragraphId) &&
         !existingTranslation
       );
     });
+  }
+
+  function markParagraphFailed(session, element) {
+    if (!session || !(element instanceof Element)) {
+      return;
+    }
+
+    const paragraphId = ensureParagraphId(session, element);
+    if (!paragraphId) {
+      return;
+    }
+
+    session.failedParagraphIds.add(paragraphId);
+  }
+
+  function markParagraphHandledWithoutInjection(session, element, originalText) {
+    if (!session || !(element instanceof Element)) {
+      return false;
+    }
+
+    TextSelector.markAsProcessed(element, originalText);
+    session.failedParagraphIds.delete(ensureParagraphId(session, element));
+    return true;
   }
 
   function isQueueEligible(session, node) {
@@ -445,7 +505,7 @@ export const TranslationEngine = (() => {
       return;
     }
 
-    const batches = packIntoBatches(textsToTranslate);
+    const batches = await buildTextBatches(textsToTranslate);
     for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
       if (shouldStop) {
         break;
@@ -472,12 +532,17 @@ export const TranslationEngine = (() => {
 
       const hasAnyResult = translations && translations.some((t) => t !== null && t !== undefined);
       if (!hasAnyResult) {
-        results = [];
-        for (const text of batch) {
-          if (shouldStop) {
-            break;
+        const aiSelected = await isAiEngineSelected();
+        if (aiSelected) {
+          results = Array(batch.length).fill(null);
+        } else {
+          results = [];
+          for (const text of batch) {
+            if (shouldStop) {
+              break;
+            }
+            results.push(await translateSingle(text, sourceLang, targetLang));
           }
-          results.push(await translateSingle(text, sourceLang, targetLang));
         }
       }
 
@@ -574,7 +639,7 @@ export const TranslationEngine = (() => {
       return;
     }
 
-    const batches = packIntoBatches(textsToTranslate);
+    const batches = await buildTextBatches(textsToTranslate);
 
     for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
       if (shouldStop) {
@@ -605,12 +670,17 @@ export const TranslationEngine = (() => {
 
       const hasAnyResult = translations && translations.some((t) => t !== null && t !== undefined);
       if (!hasAnyResult) {
-        results = [];
-        for (const text of batch) {
-          if (shouldStop) {
-            break;
+        const aiSelected = await isAiEngineSelected();
+        if (aiSelected) {
+          results = Array(batch.length).fill(null);
+        } else {
+          results = [];
+          for (const text of batch) {
+            if (shouldStop) {
+              break;
+            }
+            results.push(await translateSingle(text, sourceLang, targetLang));
           }
-          results.push(await translateSingle(text, sourceLang, targetLang));
         }
       }
 
@@ -742,20 +812,26 @@ export const TranslationEngine = (() => {
       return false;
     }
 
-    const paragraphId = ensureParagraphId(session, element);
+    // If a translation div already exists for this element, skip — do not inject twice.
     const existingTranslation = getParagraphTranslationElement(element);
-    if (
-      element.hasAttribute('data-weblang-processed') &&
-      existingTranslation &&
-      existingTranslation.textContent?.trim() === translation.trim()
-    ) {
+    if (existingTranslation) {
+      // Update text if different, but never create a second div.
+      if (existingTranslation.textContent?.trim() !== translation.trim()) {
+        existingTranslation.textContent = translation;
+      }
       return false;
     }
 
+    if (element.hasAttribute('data-weblang-processed')) {
+      return false;
+    }
+
+    const paragraphId = ensureParagraphId(session, element);
     applyingTranslation = true;
     try {
       await UI.injectTranslation(element, translation, 'after', { paragraphId });
       TextSelector.markAsProcessed(element, originalText);
+      session.failedParagraphIds.delete(paragraphId);
       translationData.originalTexts.push(originalText);
       translationData.translatedTexts.push(translation);
       return true;
@@ -820,7 +896,7 @@ export const TranslationEngine = (() => {
     }
 
     if (uncachedTexts.length > 0) {
-      const batches = packIntoBatches(uncachedTexts);
+      const batches = await buildTextBatches(uncachedTexts);
 
       for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
         if (shouldStop) {
@@ -849,12 +925,17 @@ export const TranslationEngine = (() => {
 
         const hasAnyResult = translations && translations.some((t) => t !== null && t !== undefined);
         if (!hasAnyResult) {
-          results = [];
-          for (const text of batch) {
-            if (shouldStop) {
-              break;
+          const aiSelected = await isAiEngineSelected();
+          if (aiSelected) {
+            results = Array(batch.length).fill(null);
+          } else {
+            results = [];
+            for (const text of batch) {
+              if (shouldStop) {
+                break;
+              }
+              results.push(await translateSingle(text, sourceLang, targetLang));
             }
-            results.push(await translateSingle(text, sourceLang, targetLang));
           }
         }
 
@@ -866,11 +947,29 @@ export const TranslationEngine = (() => {
 
         for (let i = 0; i < batch.length; i++) {
           const translation = results[i];
-          if (!translation || translation === batch[i]) {
+          const indices = uncachedGroups.get(batch[i]) || [];
+
+          if (!translation) {
+            for (const globalIndex of indices) {
+              markParagraphFailed(session, paragraphs[globalIndex]);
+            }
             continue;
           }
 
-          const indices = uncachedGroups.get(batch[i]) || [];
+          if (translation === batch[i]) {
+            for (const globalIndex of indices) {
+              const handled = markParagraphHandledWithoutInjection(
+                session,
+                paragraphs[globalIndex],
+                batch[i]
+              );
+              if (handled) {
+                translated++;
+              }
+            }
+            continue;
+          }
+
           for (const globalIndex of indices) {
             const applied = await injectParagraphTranslation(
               session,
@@ -966,8 +1065,15 @@ export const TranslationEngine = (() => {
         return;
       }
 
+      // Mark all elements as in-flight BEFORE any async work to prevent
+      // the MutationObserver from re-queuing them mid-translation.
       paragraphs.forEach((element) => {
         session.processingElements.add(element);
+        // Pre-stamp the processed attribute so collectPendingParagraphs
+        // won't pick them up again while the async batch is in-flight.
+        if (!element.hasAttribute('data-weblang-processing')) {
+          element.setAttribute('data-weblang-processing', 'true');
+        }
       });
 
       reportParagraphProgress(
@@ -983,8 +1089,12 @@ export const TranslationEngine = (() => {
         session
       );
     } finally {
-      session.scanInFlight = false;
+      // Clean up the in-flight markers
+      session.processingElements.forEach((el) => {
+        el.removeAttribute('data-weblang-processing');
+      });
       session.processingElements.clear();
+      session.scanInFlight = false;
 
       if (session.scanQueued) {
         session.scanQueued = false;
@@ -1287,12 +1397,13 @@ export const TranslationEngine = (() => {
       element.removeAttribute('data-weblang-tooltip');
     });
 
-    document.querySelectorAll('[data-weblang-processed]').forEach((element) => {
+    document.querySelectorAll('[data-weblang-processed], [data-weblang-processing]').forEach((element) => {
       const original = element.getAttribute('data-weblang-original');
       if (original && !TextSelector.nodesAll.has(element)) {
         element.textContent = original;
       }
       element.removeAttribute('data-weblang-processed');
+      element.removeAttribute('data-weblang-processing');
       element.removeAttribute('data-weblang-original');
       element.removeAttribute('data-weblang-tooltip');
       element.removeAttribute(PARAGRAPH_ID_ATTR);

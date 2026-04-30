@@ -5,9 +5,11 @@ import { initializeOptionsPage } from '../options/app.js';
 import { createExportController } from './controllers/exportController.js';
 import { createSettingsController } from './controllers/settingsController.js';
 import { createHistoryController } from './controllers/historyController.js';
-import { createPdfController } from './controllers/pdfController.js';
 import { populateLanguageSelect } from '../common/languages.js';
 import { initThemeController } from '../common/themeController.js';
+import { renderHeader } from './views/headerView.js';
+import { renderMainView } from './views/mainView.js';
+import { renderSettingsView } from './views/settingsView.js';
 
 function setStatus(text) {
   const element = document.getElementById('status');
@@ -41,14 +43,17 @@ async function ensureContentScript() {
   return !!secondPing?.success;
 }
 
-async function initPopup() {
+async function initSidePanel() {
+  // Render view shells
+  renderHeader(document.getElementById('appHeader'));
+  renderMainView(document.getElementById('mainView'));
+  renderSettingsView(document.getElementById('settingsView'));
+
   initThemeController();
 
   // Populate language dropdowns from the shared data module
   populateLanguageSelect('sourceLang', true);
   populateLanguageSelect('targetLang', false);
-  populateLanguageSelect('pdfSourceLang', true);
-  populateLanguageSelect('pdfTargetLang', false);
 
   const services = {
     getActiveTab,
@@ -64,16 +69,12 @@ async function initPopup() {
   const exportController = createExportController(services);
   const settings = createSettingsController(services);
   const history = createHistoryController(services);
-  const pdf = createPdfController(services);
 
   await settings.bind();
   translate.bind();
   ai.bind();
   exportController.bind();
   history.bind();
-  pdf.bind();
 }
 
-window.addEventListener('DOMContentLoaded', initPopup);
-
-
+window.addEventListener('DOMContentLoaded', initSidePanel);

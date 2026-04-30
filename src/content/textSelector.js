@@ -114,7 +114,8 @@ export const TextSelector = (() => {
       element.hasAttribute?.('data-weblang-processed') ||
       element.classList?.contains('weblang-translation') ||
       element.classList?.contains('weblang-tooltip') ||
-      element.classList?.contains('weblang-quick-popup')
+      element.classList?.contains('weblang-quick-popup') ||
+      element.classList?.contains('weblang-qt-trigger')
     ) {
       return false;
     }

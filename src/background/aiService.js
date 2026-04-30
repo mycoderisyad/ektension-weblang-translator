@@ -6,6 +6,8 @@ import {
 import { getLanguageName } from '../common/languages.js';
 import { resolveProvider, createGeminiClient } from './aiProviders.js';
 
+const AI_TRANSLATE_MAX_SPLIT_DEPTH = 2;
+
 function ensureProviderSettings(settings, key, model) {
   if (settings && settings.aiProvider) {
     return settings;
@@ -39,14 +41,30 @@ function parseJsonArrayOutput(rawText, expectedLength) {
         continue;
       }
       const normalized = parsed
-        .slice(0, expectedLength)
         .map((item) => (typeof item === 'string' ? item.trim() : ''));
-      while (normalized.length < expectedLength) {
-        normalized.push('');
+
+      if (expectedLength === 1 && normalized.length > 0) {
+        return [normalized[0]];
       }
+
+      if (normalized.length !== expectedLength) {
+        continue;
+      }
+
       return normalized;
     } catch {
       continue;
+    }
+  }
+
+  if (expectedLength === 1) {
+    const plainText = trimmed
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/, '')
+      .trim();
+
+    if (plainText) {
+      return [plainText.replace(/^"|"$/g, '').trim()];
     }
   }
 
@@ -56,18 +74,76 @@ function parseJsonArrayOutput(rawText, expectedLength) {
 function buildTranslatePrompt(texts, sourceLang, targetLang) {
   const sourceName = sourceLang === 'auto' ? 'auto-detected language' : getLanguageName(sourceLang);
   const targetName = getLanguageName(targetLang);
-
-  const items = texts
-    .map((text, index) => `${index + 1}. ${JSON.stringify(text)}`)
-    .join('\n');
+  const jsonInput = JSON.stringify(texts);
 
   return [
-    `Translate each item from ${sourceName} to ${targetName}.`,
+    `Translate each text from ${sourceName} to ${targetName}.`,
     'Return ONLY a valid JSON array of translated strings with the exact same item count and order.',
     'Do not add markdown, numbering, or extra explanations.',
-    'Items:',
-    items,
+    `Input JSON array: ${jsonInput}`,
   ].join('\n');
+}
+
+async function translateBatchOnce(generate, texts, sourceLang, targetLang) {
+  try {
+    const prompt = buildTranslatePrompt(texts, sourceLang, targetLang);
+    const raw = await generate(prompt);
+    if (!raw || typeof raw !== 'string') {
+      return {
+        translations: null,
+        hardFailure: true,
+      };
+    }
+
+    return {
+      translations: parseJsonArrayOutput(raw, texts.length),
+      hardFailure: false,
+    };
+  } catch (error) {
+    console.error('[AIService] Batch AI translation failed:', error);
+    return {
+      translations: null,
+      hardFailure: true,
+    };
+  }
+}
+
+async function translateWithAdaptiveSplit(generate, texts, sourceLang, targetLang, depth = 0) {
+  const { translations, hardFailure } = await translateBatchOnce(
+    generate,
+    texts,
+    sourceLang,
+    targetLang
+  );
+
+  if (translations) {
+    return translations;
+  }
+
+  if (hardFailure || texts.length <= 1 || depth >= AI_TRANSLATE_MAX_SPLIT_DEPTH) {
+    return Array(texts.length).fill(null);
+  }
+
+  const splitIndex = Math.ceil(texts.length / 2);
+  const left = texts.slice(0, splitIndex);
+  const right = texts.slice(splitIndex);
+
+  const leftResult = await translateWithAdaptiveSplit(
+    generate,
+    left,
+    sourceLang,
+    targetLang,
+    depth + 1
+  );
+  const rightResult = await translateWithAdaptiveSplit(
+    generate,
+    right,
+    sourceLang,
+    targetLang,
+    depth + 1
+  );
+
+  return [...leftResult, ...rightResult];
 }
 
 function extractAudioPayload(data) {
@@ -123,30 +199,14 @@ const GeminiAI = (() => {
       return null;
     }
 
-    try {
-      const prompt = buildTranslatePrompt(texts, sourceLang, targetLang);
-      const raw = await generate(prompt);
-      const parsed = parseJsonArrayOutput(raw, texts.length);
-      if (parsed) {
-        return parsed.map((item, index) => item || texts[index]);
-      }
-    } catch (error) {
-      console.error('[AIService] Batch AI translation failed:', error);
+    const parsed = await translateWithAdaptiveSplit(generate, texts, sourceLang, targetLang);
+    const hasAnyResult = parsed.some((item) => typeof item === 'string' && item.trim());
+
+    if (!hasAnyResult) {
+      return null;
     }
 
-    const singleResults = [];
-    for (const text of texts) {
-      try {
-        const singlePrompt = buildTranslatePrompt([text], sourceLang, targetLang);
-        const raw = await generate(singlePrompt);
-        const parsed = parseJsonArrayOutput(raw, 1);
-        singleResults.push(parsed?.[0] || text);
-      } catch {
-        singleResults.push(text);
-      }
-    }
-
-    return singleResults;
+    return parsed.map((item) => (item && item.trim() ? item : null));
   }
 
   async function generateSpeech(text, key, targetLang = 'en', voice = DEFAULT_GEMINI_TTS_VOICE) {

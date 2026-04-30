@@ -47,6 +47,7 @@ export function createParagraphSession(sourceLang, targetLang, onProgress) {
     settleTimer: null,
     scanInFlight: false,
     scanQueued: false,
+    failedParagraphIds: new Set(),
     nextParagraphId: 1,
     pendingMessage: 'Scanning visible paragraphs...',
     scrollHandler: null,

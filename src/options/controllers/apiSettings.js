@@ -1,4 +1,4 @@
-import { sendToBackground } from '../../popup/utils/messaging.js';
+import { sendToBackground } from '../../sidepanel/utils/messaging.js';
 import {
   DEFAULT_GEMINI_TTS_VOICE,
   GEMINI_TTS_VOICES,

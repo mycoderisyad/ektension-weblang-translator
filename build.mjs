@@ -4,12 +4,12 @@ import { mkdir, copyFile, rm, cp } from 'node:fs/promises';
 const isWatch = process.argv.includes('--watch');
 
 async function copyStaticFiles() {
-  await mkdir('build/popup', { recursive: true });
+  await mkdir('build/sidepanel', { recursive: true });
   await mkdir('build/options', { recursive: true });
   await mkdir('build/assets', { recursive: true });
 
   await copyFile('manifest.json', 'build/manifest.json');
-  await copyFile('src/popup/popup.html', 'build/popup/popup.html');
+  await copyFile('src/sidepanel/sidepanel.html', 'build/sidepanel/sidepanel.html');
   await copyFile('src/options/options.html', 'build/options/options.html');
 
   await cp('assets', 'build/assets', { recursive: true, force: true });
@@ -23,9 +23,9 @@ async function run() {
     entryPoints: {
       'background': 'src/background/main.js',
       'content': 'src/content/main.js',
-      'popup/popup': 'src/popup/main.js',
+      'sidepanel/sidepanel': 'src/sidepanel/main.js',
       'options/options': 'src/options/main.js',
-      'styles/popup/popup': 'src/styles/popup/popup.css',
+      'styles/sidepanel/sidepanel': 'src/styles/sidepanel/sidepanel.css',
       'styles/options/options': 'src/styles/options/options.css',
       'styles/content/aiPopup': 'src/styles/content/aiPopup.css',
     },
@@ -57,4 +57,3 @@ run().catch((e) => {
   console.error(e);
   process.exit(1);
 });
-

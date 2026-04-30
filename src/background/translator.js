@@ -37,6 +37,16 @@ export const UniversalTranslator = (() => {
       return { text, detectedLang: from, usedService: 'SAME_LANG' };
     }
 
+    const aiEngineSelected = apiKeys?.translationEngine === 'ai';
+
+    if (aiEngineSelected && !hasAiProviderKey(apiKeys)) {
+      return {
+        text: null,
+        detectedLang: from,
+        usedService: `ai:${apiKeys?.aiProvider || 'gemini'}`,
+      };
+    }
+
     if (shouldUseAiEngine(apiKeys)) {
       const translations = await GeminiAI.translateTexts([text], from, to, apiKeys);
       const translated = translations?.[0];
@@ -47,6 +57,12 @@ export const UniversalTranslator = (() => {
           usedService: `ai:${apiKeys.aiProvider || 'gemini'}`,
         };
       }
+
+      return {
+        text: null,
+        detectedLang: from,
+        usedService: `ai:${apiKeys.aiProvider || 'gemini'}`,
+      };
     }
 
     let apis = [];
@@ -92,12 +108,20 @@ export const UniversalTranslator = (() => {
 
     const batchSeparator = separator || DEFAULT_BATCH_SEPARATOR;
 
+    const aiEngineSelected = apiKeys?.translationEngine === 'ai';
+
+    if (aiEngineSelected && !hasAiProviderKey(apiKeys)) {
+      return Array(texts.length).fill(null);
+    }
+
     if (shouldUseAiEngine(apiKeys)) {
       const aiResults = await GeminiAI.translateTexts(texts, from, to, apiKeys);
       const hasAiResults = aiResults && aiResults.some((result) => typeof result === 'string' && result.trim());
       if (hasAiResults) {
         return aiResults;
       }
+
+      return Array(texts.length).fill(null);
     }
 
     // Try batch API first (Google free batch)

@@ -14,6 +14,11 @@ permalink: /changelog/
 
 This page lists user-facing updates for WebLang Translator. Versions refer to the extension package version.
 
+## 2.2.7
+- fix minor bug
+- enhanced UI/UX
+- Add support for OpenRouter AI provider
+
 ## 2.2.6
 
 - Paragraph mode: skip navigation, site header/footer, forms, and dialogs so injected translation blocks do not break flex, grid, or widget layouts; ignore stylesheet-like strings (for example embedded CSS in third-party components)

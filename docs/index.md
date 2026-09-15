@@ -11,7 +11,7 @@ permalink: /
 
 # WebLang Translator
 
-WebLang Translator is a Chrome extension for translating web pages with multiple providers, optional AI tools (Gemini), export utilities, and history-based reapply.
+WebLang Translator is a Chrome extension for translating web pages with multiple providers, optional AI tools, export utilities, and history-based reapply.
 
 ## Install
 
@@ -31,8 +31,9 @@ Translate the entire page or just read specific paragraphs.
 Select text anywhere on a webpage to quickly view translations.  
 ![Quick Translate]({{ site.baseurl }}/assets/images/quick_translate.png)
 
-**3. AI Tools (Gemini Integration)**  
-Summarize long content, extract keywords, or read sentiments using your Gemini API key.  
+**3. AI Tools**
+
+Summarize or analyze a page or selection with Gemini, OpenAI, or OpenRouter. Results remain in the side panel.
 ![AI Analysis]({{ site.baseurl }}/assets/images/AI_Analisis.png)
 
 **Additional Features:**

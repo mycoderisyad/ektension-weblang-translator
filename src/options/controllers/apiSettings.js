@@ -6,7 +6,7 @@ import {
 } from '../../common/geminiTts.js';
 
 const MODEL_PRESETS = {
-  gemini: ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'],
+  gemini: ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'],
   openai: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4.1-nano'],
   openrouter: [
     'openai/gpt-4o-mini',
@@ -121,6 +121,10 @@ function createModelSelectManager({ selectEl, inputEl, addBtn, presets }) {
 export function createApiSettingsController({ message }) {
   const googleKeyInput = document.getElementById('googleKey');
   const azureKeyInput = document.getElementById('azureKey');
+  const azureRegionInput = document.getElementById('azureRegion');
+  const libreEnabledInput = document.getElementById('libreEnabled');
+  const libreEndpointInput = document.getElementById('libreEndpoint');
+  const libreKeyInput = document.getElementById('libreKey');
   const geminiKeyInput = document.getElementById('geminiKey');
   const enableAiServiceInput = document.getElementById('enableAiService');
   const enableGeminiTtsInput = document.getElementById('enableGeminiTts');
@@ -198,18 +202,42 @@ export function createApiSettingsController({ message }) {
     }
   }
 
+  async function requestLibrePermission(endpoint) {
+    try {
+      const url = new URL(endpoint);
+      const localHttp = url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname);
+      if (url.protocol !== 'https:' && !localHttp) throw new Error('Use HTTPS, or HTTP only for localhost.');
+      return await chrome.permissions.request({ origins: [`${url.protocol}//${url.hostname}/*`] });
+    } catch (error) {
+      message.show(error.message || 'Invalid LibreTranslate endpoint.', 'error');
+      return false;
+    }
+  }
+
   async function testApi(apiType) {
     const isAzure = apiType === 'azure';
-    const serviceName = isAzure ? 'Azure Translator' : 'Google Translate';
-    const apiKey = (isAzure ? azureKeyInput?.value : googleKeyInput?.value)?.trim();
+    const isLibre = apiType === 'libre';
+    const serviceName = isAzure ? 'Azure Translator' : isLibre ? 'LibreTranslate' : 'Google Translate';
+    const apiKey = (isAzure ? azureKeyInput?.value : isLibre ? libreKeyInput?.value : googleKeyInput?.value)?.trim();
 
-    if (!apiKey) {
+    if (!apiKey && !isLibre) {
       message.show(`Please enter ${serviceName} API key first`, 'error');
       return;
     }
 
     message.show(`Testing ${serviceName}...`, 'info');
-    const response = await sendToBackground({ action: 'testAPI', apiType, apiKey });
+    if (isLibre && !await requestLibrePermission(libreEndpointInput?.value?.trim() || '')) return;
+    const response = await sendToBackground({
+      type: 'TEST_TRANSLATION_PROVIDER',
+      provider: apiType,
+      apiKey,
+      settings: {
+        azureRegion: azureRegionInput?.value?.trim() || 'southeastasia',
+        libreEndpoint: libreEndpointInput?.value?.trim() || '',
+        libreKey: libreKeyInput?.value?.trim() || '',
+        libreEnabled: isLibre ? true : libreEnabledInput?.checked === true,
+      },
+    });
 
     if (response?.success) {
       message.show(`${serviceName} API works! Result: "${response.result}"`, 'success');
@@ -219,14 +247,34 @@ export function createApiSettingsController({ message }) {
     message.show(`${serviceName} API failed: ${response?.error || 'Unknown error'}`, 'error');
   }
 
+  async function testAiProvider() {
+    message.show('Testing AI connection…', 'info');
+    const response = await sendToBackground({
+      type: 'TEST_AI_PROVIDER',
+      requestId: `settings-test-${Date.now()}`,
+      settings: collect(),
+      targetLang: 'en',
+    }, 60_000);
+    if (response?.success) {
+      message.show(`${response.provider} / ${response.model} is ready.`, 'success');
+    } else {
+      message.show(`AI connection failed: ${response?.error || 'Unknown error'}`, 'error');
+    }
+  }
+
   function hydrate(settings) {
     populateGeminiVoiceOptions();
     if (googleKeyInput) googleKeyInput.value = settings.googleKey || '';
     if (azureKeyInput) azureKeyInput.value = settings.azureKey || '';
+    if (azureRegionInput) azureRegionInput.value = settings.azureRegion || 'southeastasia';
+    if (libreEnabledInput) libreEnabledInput.checked = settings.libreEnabled === true;
+    if (libreEndpointInput) libreEndpointInput.value = settings.libreEndpoint || '';
+    if (libreKeyInput) libreKeyInput.value = settings.libreKey || '';
     if (geminiKeyInput) geminiKeyInput.value = settings.geminiKey || '';
     if (enableAiServiceInput) enableAiServiceInput.checked = settings.enableAiService !== false;
     if (enableGeminiTtsInput) enableGeminiTtsInput.checked = settings.enableGeminiTts !== false;
-    geminiModelManager.hydrate(settings.geminiModel || '', settings.geminiModels || []);
+    const migratedGeminiModel = /^gemini-2\.0-/i.test(settings.geminiModel || '') ? '' : (settings.geminiModel || '');
+    geminiModelManager.hydrate(migratedGeminiModel, (settings.geminiModels || []).filter((model) => !/^gemini-2\.0-/i.test(model)));
     if (geminiTtsVoiceInput) geminiTtsVoiceInput.value = normalizeGeminiTtsVoice(settings.geminiTtsVoice || DEFAULT_GEMINI_TTS_VOICE);
     if (providerSelect) providerSelect.value = settings.provider || 'google';
     if (useFreeMode) useFreeMode.checked = !!settings.useFreeMode;
@@ -249,6 +297,10 @@ export function createApiSettingsController({ message }) {
     return {
       googleKey: googleKeyInput?.value.trim() || '',
       azureKey: azureKeyInput?.value.trim() || '',
+      azureRegion: azureRegionInput?.value.trim() || 'southeastasia',
+      libreEnabled: libreEnabledInput?.checked === true,
+      libreEndpoint: libreEndpointInput?.value.trim() || '',
+      libreKey: libreKeyInput?.value.trim() || '',
       geminiKey: geminiKeyInput?.value.trim() || '',
       enableAiService: enableAiServiceInput?.checked !== false,
       enableGeminiTts: enableGeminiTtsInput?.checked !== false,
@@ -278,6 +330,8 @@ export function createApiSettingsController({ message }) {
     openrouterModelManager.bindEvents();
     document.getElementById('testGoogleBtn')?.addEventListener('click', () => testApi('google'));
     document.getElementById('testAzureBtn')?.addEventListener('click', () => testApi('azure'));
+    document.getElementById('testLibreBtn')?.addEventListener('click', () => testApi('libre'));
+    document.getElementById('testAiBtn')?.addEventListener('click', testAiProvider);
   }
 
   return {

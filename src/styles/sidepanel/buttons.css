@@ -1,7 +1,7 @@
 /* ─── Button Row Layout ─────────────────────────────── */
 .button-row {
   display: grid;
-  grid-template-columns: 1.6fr 0.9fr 0.9fr;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.9fr) minmax(0, 0.9fr);
   gap: var(--sp-2);
   margin-top: var(--sp-3);
   margin-bottom: 2px;
@@ -33,6 +33,9 @@
     color var(--transition-fast);
   text-align: center;
 }
+
+.btn-primary, .btn-secondary, .btn-danger, .btn-export, .btn-text, .icon-toggle-btn { min-height: 44px; }
+.icon-toggle-btn { min-width: 44px; }
 
 /* ─── Primary — main CTA ───────────────────────────── */
 .btn-primary {
@@ -69,6 +72,25 @@
   border: 1px solid var(--border-subtle);
   padding: var(--sp-2) 10px;
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Labels shrink with ellipsis rather than spilling past the button edge when a
+   localized string is longer than its grid track. */
+.btn-primary > span,
+.btn-secondary > span,
+.btn-export > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.btn-primary > svg,
+.btn-secondary > svg,
+.btn-export > svg {
+  flex: 0 0 auto;
 }
 
 .btn-secondary:hover { background: var(--surface-muted); border-color: var(--border-strong); }

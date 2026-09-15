@@ -117,10 +117,28 @@
                     <button type="button" class="test-btn" id="testAzureBtn">Test Azure API</button>
                   </label>
 
+                  <label for="azureRegion">Azure resource region
+                    <input type="text" id="azureRegion" placeholder="southeastasia" autocomplete="off" />
+                  </label>
+
+                  <label class="switch-control switch-card">
+                    <input type="checkbox" id="libreEnabled" />
+                    <span class="switch-control__body"><strong>Enable LibreTranslate</strong><small>Use only an endpoint you trust. Host access is requested when you test it.</small></span>
+                    <span class="switch-control__ui" aria-hidden="true"><span class="switch-control__track"><span class="switch-control__thumb"></span></span></span>
+                  </label>
+                  <label for="libreEndpoint">LibreTranslate endpoint
+                    <input type="url" id="libreEndpoint" placeholder="https://libretranslate.example" />
+                  </label>
+                  <label for="libreKey">LibreTranslate API key (optional)
+                    <input type="password" id="libreKey" placeholder="API Key (optional)" />
+                  </label>
+                  <button type="button" class="test-btn" id="testLibreBtn">Test LibreTranslate</button>
+
                   <label>Translation Provider Priority
                     <select id="provider">
                       <option value="google">Google Translate</option>
                       <option value="azure">Azure Translator</option>
+                      <option value="libre">LibreTranslate</option>
                     </select>
                   </label>
                 </div>
@@ -133,6 +151,7 @@
                   <option value="openrouter">OpenRouter</option>
                 </select>
               </label>
+              <button type="button" class="test-btn" id="testAiBtn">Test AI connection</button>
 
               <details class="collapsible-group">
                 <summary>Gemini</summary>
@@ -312,7 +331,7 @@
 
             <div class="settings-actions">
               <button type="submit">Save Settings</button>
-              <div id="savedMsg"></div>
+              <div id="savedMsg" role="status" aria-live="polite"></div>
             </div>
           </form>
 

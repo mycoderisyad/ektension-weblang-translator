@@ -1,6 +1,10 @@
-// Translation cache using sessionStorage
+// Bounded in-memory LRU cache. It never writes translation text into the host page's storage.
 
 const CACHE_PREFIX = 'wl_';
+const MAX_CACHE_ENTRIES = 500;
+const MAX_CACHE_BYTES = 2 * 1024 * 1024;
+const cache = new Map();
+let cacheBytes = 0;
 
 /**
  * Generate a cache key using fast hash algorithm
@@ -40,11 +44,12 @@ export function getCacheKey(text, from, to) {
  * @returns {string|null} Cached translation or null
  */
 export function getCached(text, from, to) {
-  try {
-    return sessionStorage.getItem(getCacheKey(text, from, to));
-  } catch {
-    return null;
-  }
+  const key = getCacheKey(text, from, to);
+  const entry = cache.get(key);
+  if (!entry || entry.text !== text || entry.from !== from || entry.to !== to) return null;
+  cache.delete(key);
+  cache.set(key, entry);
+  return entry.translation;
 }
 
 /**
@@ -55,11 +60,24 @@ export function getCached(text, from, to) {
  * @param {string} translation - Translated text
  */
 export function setCache(text, from, to, translation) {
-  try {
-    sessionStorage.setItem(getCacheKey(text, from, to), translation);
-  } catch {
-    // Ignore storage quota issues
+  if (!text || !translation) return;
+  const key = getCacheKey(text, from, to);
+  const existing = cache.get(key);
+  if (existing) cacheBytes -= existing.bytes;
+  const bytes = (text.length + translation.length + from.length + to.length) * 2;
+  cache.set(key, { text, from, to, translation, bytes });
+  cacheBytes += bytes;
+  while (cache.size > MAX_CACHE_ENTRIES || cacheBytes > MAX_CACHE_BYTES) {
+    const oldestKey = cache.keys().next().value;
+    const oldest = cache.get(oldestKey);
+    cache.delete(oldestKey);
+    cacheBytes -= oldest?.bytes || 0;
   }
+}
+
+export function clearCache() {
+  cache.clear();
+  cacheBytes = 0;
 }
 
 /**

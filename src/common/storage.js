@@ -1,61 +1,97 @@
+export const SECRET_SETTING_KEYS = Object.freeze([
+  'googleKey',
+  'azureKey',
+  'geminiKey',
+  'openaiKey',
+  'openrouterKey',
+  'libreKey',
+]);
+
+export const SETTINGS_SCHEMA_VERSION = 2;
+
+let migrationPromise = null;
+
+function storageCall(area, method, value) {
+  return new Promise((resolve) => {
+    try {
+      chrome.storage[area][method](value, (result) => {
+        if (chrome.runtime.lastError) {
+          resolve(method === 'get' ? {} : false);
+          return;
+        }
+        resolve(method === 'get' ? (result || {}) : true);
+      });
+    } catch {
+      resolve(method === 'get' ? {} : false);
+    }
+  });
+}
+
+function pick(object, keys) {
+  return Object.fromEntries(keys.filter((key) => key in object).map((key) => [key, object[key]]));
+}
+
+export async function migrateSettingsStorage() {
+  if (migrationPromise) return migrationPromise;
+
+  migrationPromise = (async () => {
+    const localState = await storageCall('local', 'get', [
+      'settingsSchemaVersion',
+      ...SECRET_SETTING_KEYS,
+    ]);
+    if ((localState.settingsSchemaVersion || 0) >= SETTINGS_SCHEMA_VERSION) return true;
+
+    const syncSecrets = await storageCall('sync', 'get', SECRET_SETTING_KEYS);
+    const secretPayload = {};
+    for (const key of SECRET_SETTING_KEYS) {
+      const localValue = localState[key];
+      const syncValue = syncSecrets[key];
+      secretPayload[key] = typeof localValue === 'string' && localValue
+        ? localValue
+        : (typeof syncValue === 'string' ? syncValue : '');
+    }
+
+    const saved = await storageCall('local', 'set', {
+      ...secretPayload,
+      settingsSchemaVersion: SETTINGS_SCHEMA_VERSION,
+    });
+    if (!saved) return false;
+    await storageCall('sync', 'remove', SECRET_SETTING_KEYS);
+    return true;
+  })();
+
+  return migrationPromise;
+}
+
 export const StorageUtils = (() => {
   async function get(keys) {
-    return new Promise((resolve) => {
-      try {
-        chrome.storage.sync.get(keys, (data) => {
-          if (chrome.runtime.lastError) resolve({});
-          else resolve(data);
-        });
-      } catch {
-        resolve({});
-      }
-    });
+    await migrateSettingsStorage();
+    const requested = Array.isArray(keys) ? keys : Object.keys(keys || {});
+    const [syncData, localSecrets] = await Promise.all([
+      storageCall('sync', 'get', keys),
+      storageCall('local', 'get', requested.filter((key) => SECRET_SETTING_KEYS.includes(key))),
+    ]);
+    return { ...syncData, ...localSecrets };
   }
 
   async function set(obj) {
-    return new Promise((resolve) => {
-      try {
-        chrome.storage.sync.set(obj, () => resolve(!chrome.runtime.lastError));
-      } catch {
-        resolve(false);
-      }
-    });
+    await migrateSettingsStorage();
+    const entries = obj && typeof obj === 'object' ? obj : {};
+    const secretPayload = pick(entries, SECRET_SETTING_KEYS);
+    const preferencePayload = Object.fromEntries(
+      Object.entries(entries).filter(([key]) => !SECRET_SETTING_KEYS.includes(key))
+    );
+    const results = await Promise.all([
+      Object.keys(preferencePayload).length ? storageCall('sync', 'set', preferencePayload) : true,
+      Object.keys(secretPayload).length ? storageCall('local', 'set', secretPayload) : true,
+    ]);
+    return results.every(Boolean);
   }
 
-  async function getLocal(keys) {
-    return new Promise((resolve) => {
-      try {
-        chrome.storage.local.get(keys, (data) => {
-          if (chrome.runtime.lastError) resolve({});
-          else resolve(data);
-        });
-      } catch {
-        resolve({});
-      }
-    });
-  }
+  async function getLocal(keys) { return storageCall('local', 'get', keys); }
+  async function setLocal(obj) { return storageCall('local', 'set', obj); }
+  async function removeLocal(keys) { return storageCall('local', 'remove', keys); }
+  async function removeSync(keys) { return storageCall('sync', 'remove', keys); }
 
-  async function setLocal(obj) {
-    return new Promise((resolve) => {
-      try {
-        chrome.storage.local.set(obj, () => resolve(!chrome.runtime.lastError));
-      } catch {
-        resolve(false);
-      }
-    });
-  }
-
-  async function removeLocal(keys) {
-    return new Promise((resolve) => {
-      try {
-        chrome.storage.local.remove(keys, () => resolve(!chrome.runtime.lastError));
-      } catch {
-        resolve(false);
-      }
-    });
-  }
-
-  return { get, set, getLocal, setLocal, removeLocal };
+  return { get, set, getLocal, setLocal, removeLocal, removeSync, migrateSettingsStorage };
 })();
-
-

@@ -94,16 +94,20 @@ export async function translateBatch(texts, fromLang, toLang) {
         return parts;
       }
 
-      if (parts.length === 1) {
+      // A provider that mangled the separator leaves us unable to tell which
+      // fragment belongs to which node. Guessing (slicing / padding) writes
+      // translations onto the wrong elements, so report a miss instead and let
+      // the caller retry or fall back to one request per text.
+      if (parts.length === 1 && texts.length > 1) {
         const lines = translated.split('\n').filter((line) => line.trim());
         if (lines.length === texts.length) {
           return lines;
         }
-
-        return [translated, ...Array(texts.length - 1).fill(null)];
       }
 
-      return parts.slice(0, texts.length);
+      console.warn(
+        `[API] Batch split mismatch: expected ${texts.length} segments, got ${parts.length}`
+      );
     }
   } catch (error) {
     console.error('[API] Batch translation failed:', error);

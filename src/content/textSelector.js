@@ -76,6 +76,10 @@ export const TextSelector = (() => {
   const nodesInViewport = new Set();
   const originalTexts = new WeakMap();
   const parentTextNodes = new WeakMap();
+  // Text nodes whose content has already been replaced with a translation.
+  // Tracked per node so that untranslated siblings inside an element that is
+  // already marked `data-weblang-processed` remain eligible.
+  let translatedTextNodes = new WeakSet();
 
   let intersectionObserver = null;
   let mutationObserver = null;
@@ -101,7 +105,15 @@ export const TextSelector = (() => {
     return true;
   }
 
-  function isValidForTranslation(element) {
+  /**
+   * @param {Element} element
+   * @param {{ignoreProcessedMarker?: boolean}} [options]
+   *   `ignoreProcessedMarker` keeps an element eligible even when it already
+   *   carries `data-weblang-processed`. Per-node translation state is tracked
+   *   separately, so the marker alone must not lock out text that was added to
+   *   the element after its first pass.
+   */
+  function isValidForTranslation(element, options = {}) {
     if (!element) {
       return false;
     }
@@ -110,8 +122,11 @@ export const TextSelector = (() => {
       return false;
     }
 
+    if (!options.ignoreProcessedMarker && element.hasAttribute?.('data-weblang-processed')) {
+      return false;
+    }
+
     if (
-      element.hasAttribute?.('data-weblang-processed') ||
       element.classList?.contains('weblang-translation') ||
       element.classList?.contains('weblang-tooltip') ||
       element.classList?.contains('weblang-quick-popup') ||
@@ -195,10 +210,28 @@ export const TextSelector = (() => {
     return RX_LETTER.test(trimmed);
   }
 
+  function markNodeTranslated(node) {
+    if (node instanceof Text) {
+      translatedTextNodes.add(node);
+    }
+  }
+
+  function isNodeTranslated(node) {
+    return node instanceof Text && translatedTextNodes.has(node);
+  }
+
   function isTranslatableNode(node) {
     if (node instanceof Text) {
+      if (translatedTextNodes.has(node)) {
+        return false;
+      }
+
       const parent = node.parentElement;
-      return !!parent && isValidForTranslation(parent) && isTranslatableText(node.textContent || '');
+      return (
+        !!parent &&
+        isValidForTranslation(parent, { ignoreProcessedMarker: true }) &&
+        isTranslatableText(node.textContent || '')
+      );
     }
 
     if (node instanceof HTMLImageElement || node instanceof HTMLAreaElement) {
@@ -213,6 +246,27 @@ export const TextSelector = (() => {
       return Boolean(node.placeholder && RX_LETTER.test(node.placeholder));
     }
 
+    return false;
+  }
+
+  /**
+   * True when the subtree still holds at least one text node that has not been
+   * translated yet. Used instead of the `data-weblang-processed` marker so
+   * partially translated blocks can be picked up again.
+   */
+  function hasUntranslatedText(element) {
+    if (!(element instanceof Element)) {
+      return false;
+    }
+
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, null);
+    let node = walker.nextNode();
+    while (node) {
+      if (isTranslatableNode(node)) {
+        return true;
+      }
+      node = walker.nextNode();
+    }
     return false;
   }
 
@@ -269,20 +323,23 @@ export const TextSelector = (() => {
       acceptNode: (node) => {
         if (node instanceof Text) {
           const parent = node.parentElement;
-          if (!parent || !isValidForTranslation(parent)) {
+          if (!parent || !isValidForTranslation(parent, { ignoreProcessedMarker: true })) {
             return NodeFilter.FILTER_REJECT;
           }
           // Check site-specific skip rules
           if (SiteAdapters.shouldSkipElement(parent)) {
             return NodeFilter.FILTER_REJECT;
           }
-          return isTranslatableText(node.textContent || '')
+          return isTranslatableNode(node)
             ? NodeFilter.FILTER_ACCEPT
             : NodeFilter.FILTER_REJECT;
         }
 
         if (node instanceof Element) {
-          if (SKIP_TAGS.includes(node.tagName) || !isValidForTranslation(node)) {
+          if (
+            SKIP_TAGS.includes(node.tagName) ||
+            !isValidForTranslation(node, { ignoreProcessedMarker: true })
+          ) {
             return NodeFilter.FILTER_REJECT;
           }
           // Check site-specific skip rules
@@ -691,6 +748,11 @@ export const TextSelector = (() => {
       if (element.closest('[role="dialog"], [role="alertdialog"]')) {
         return true;
       }
+      let current = element;
+      for (let depth = 0; current && depth < 8; depth++, current = current.parentElement) {
+        const position = window.getComputedStyle(current).position;
+        if (position === 'fixed' || position === 'sticky') return true;
+      }
       return false;
     }
 
@@ -741,7 +803,10 @@ export const TextSelector = (() => {
     }
 
     function isParagraphLeafCandidate(element) {
-      if (!(element instanceof Element) || !isValidForTranslation(element)) {
+      if (
+        !(element instanceof Element) ||
+        !isValidForTranslation(element, { ignoreProcessedMarker: true })
+      ) {
         return false;
       }
 
@@ -757,12 +822,19 @@ export const TextSelector = (() => {
         return false;
       }
 
-      if (element.querySelector?.('.weblang-translation, [data-weblang-processed]')) {
+      if (element.querySelector?.('.weblang-translation')) {
         return false;
       }
 
       const text = element.textContent || '';
       if (!isTranslatableText(text)) {
+        return false;
+      }
+
+      // Skip blocks whose text is already fully translated instead of relying on
+      // the `data-weblang-processed` marker, which would also lock out content
+      // injected into the block after its first pass.
+      if (!hasUntranslatedText(element)) {
         return false;
       }
 
@@ -816,7 +888,7 @@ export const TextSelector = (() => {
 
       // More lenient child checking - only reject if child is a known block container
       for (const child of Array.from(element.children)) {
-        if (!isValidForTranslation(child)) {
+        if (!isValidForTranslation(child, { ignoreProcessedMarker: true })) {
           continue;
         }
 
@@ -930,6 +1002,9 @@ export const TextSelector = (() => {
     stopAllObservers();
     nodesAll.clear();
     nodesInViewport.clear();
+    // A WeakSet cannot be emptied in place; swap it so restored pages can be
+    // translated again.
+    translatedTextNodes = new WeakSet();
   }
 
   function setOnNewNodes(callback) {
@@ -945,6 +1020,9 @@ export const TextSelector = (() => {
     isValidForTranslation,
     isTranslatableText,
     isTranslatableNode,
+    hasUntranslatedText,
+    markNodeTranslated,
+    isNodeTranslated,
     collectNodes,
     collectAndImport,
     collectTranslatableAttributeJobs,

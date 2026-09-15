@@ -9,12 +9,12 @@
     "clean": "node -e \"import('node:fs/promises').then(fs=>fs.rm('build',{recursive:true,force:true}))\"",
     "build": "node build.mjs",
     "watch": "node build.mjs --watch",
-    "dev": "node build.mjs --watch"
+    "dev": "node build.mjs --watch",
+    "test": "node --test",
+    "check": "npm test && npm run build"
   },
   "devDependencies": {
-    "esbuild": "^0.27.3"
-  },
-  "dependencies": {
-    "@google/genai": "^1.50.1"
+    "esbuild": "^0.28.2",
+    "jsdom": "^26.1.0"
   }
 }

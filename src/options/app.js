@@ -7,10 +7,15 @@ import { populateLanguageSelect } from '../common/languages.js';
 import { initThemeController } from '../common/themeController.js';
 import { DEFAULT_GEMINI_TTS_VOICE } from '../common/geminiTts.js';
 import { DEFAULT_HOME_FEATURE_FLAGS, normalizeHomeFeatureFlags } from '../common/featureFlags.js';
+import { localizeDocument } from '../common/i18n.js';
 
 const DEFAULT_SETTINGS = {
   googleKey: '',
   azureKey: '',
+  azureRegion: 'southeastasia',
+  libreEnabled: false,
+  libreEndpoint: '',
+  libreKey: '',
   geminiKey: '',
   enableAiService: true,
   enableGeminiTts: true,
@@ -39,6 +44,10 @@ async function loadSettings() {
   return StorageUtils.get([
     'googleKey',
     'azureKey',
+    'azureRegion',
+    'libreEnabled',
+    'libreEndpoint',
+    'libreKey',
     'geminiKey',
     'enableAiService',
     'enableGeminiTts',
@@ -75,6 +84,7 @@ async function saveSettings(settings) {
 
 export async function initializeOptionsPage() {
   initThemeController();
+  localizeDocument();
   const message = createMessage(document.getElementById('savedMsg'));
   const form = document.getElementById('apiForm');
 
@@ -89,6 +99,13 @@ export async function initializeOptionsPage() {
   bindPasswordToggles();
 
   const loaded = await loadSettings();
+  const deprecatedGeminiModel = /^gemini-2\.0-/i.test(loaded.geminiModel || '');
+  if (deprecatedGeminiModel) {
+    loaded.geminiModel = '';
+    loaded.geminiModels = (loaded.geminiModels || []).filter((model) => !/^gemini-2\.0-/i.test(model));
+    await StorageUtils.set({ geminiModel: '', geminiModels: loaded.geminiModels });
+    message.show('An unavailable Gemini 2.0 model was reset to the current default.', 'info');
+  }
   const settings = {
     ...DEFAULT_SETTINGS,
     ...loaded,
@@ -113,6 +130,22 @@ export async function initializeOptionsPage() {
       ...languageController.collect(),
       ...displayController.collect()
     };
+
+    if (nextSettings.libreEnabled) {
+      try {
+        const endpoint = new URL(nextSettings.libreEndpoint);
+        const localHttp = endpoint.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(endpoint.hostname);
+        if (endpoint.protocol !== 'https:' && !localHttp) throw new Error('LibreTranslate requires HTTPS, except on localhost.');
+        const granted = await chrome.permissions.request({ origins: [`${endpoint.protocol}//${endpoint.hostname}/*`] });
+        if (!granted) {
+          message.show('LibreTranslate host access was not granted. Settings were not saved.', 'error');
+          return;
+        }
+      } catch (error) {
+        message.show(error.message || 'Enter a valid LibreTranslate endpoint.', 'error');
+        return;
+      }
+    }
 
     const ok = await saveSettings(nextSettings);
     if (!ok) {

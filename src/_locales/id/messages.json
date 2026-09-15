@@ -1,0 +1,55 @@
+{
+  "appName": { "message": "WebLang Translator" },
+  "appDescription": { "message": "Terjemahkan halaman web dan analisis konten dengan penyedia pilihan Anda." },
+  "translatePage": { "message": "Terjemahkan halaman" },
+  "translateAction": { "message": "Terjemahkan" },
+  "stopTranslation": { "message": "Hentikan" },
+  "stoppingTranslation": { "message": "Menghentikan…" },
+  "cleanTranslation": { "message": "Bersihkan" },
+  "translation": { "message": "Terjemahan" },
+  "mode": { "message": "Mode" },
+  "engine": { "message": "Mesin" },
+  "sourceLanguage": { "message": "Bahasa sumber" },
+  "targetLanguage": { "message": "Bahasa tujuan" },
+  "translateSelection": { "message": "Terjemahkan pilihan dengan WebLang" },
+  "translateThisPage": { "message": "Terjemahkan halaman ini dengan WebLang" },
+  "restoreOriginal": { "message": "Pulihkan teks asli" },
+  "aiAnalysis": { "message": "Analisis AI" },
+  "contentSource": { "message": "Sumber konten" },
+  "page": { "message": "Halaman" },
+  "selection": { "message": "Pilihan teks" },
+  "summarize": { "message": "Ringkas" },
+  "summarizing": { "message": "Meringkas…" },
+  "analyze": { "message": "Analisis" },
+  "analyzing": { "message": "Menganalisis…" },
+  "keywords": { "message": "Kata kunci" },
+  "extractingKeywords": { "message": "Mengambil kata kunci…" },
+  "cancel": { "message": "Batal" },
+  "copy": { "message": "Salin" },
+  "clear": { "message": "Hapus" },
+  "settings": { "message": "Pengaturan" },
+  "saveSettings": { "message": "Simpan pengaturan" },
+  "history": { "message": "Riwayat terjemahan" }
+  ,"paragraph": { "message": "Paragraf" }
+  ,"fullPage": { "message": "Halaman penuh" }
+  ,"defaultLabel": { "message": "Bawaan" }
+  ,"quickTranslate": { "message": "Terjemahan cepat" }
+  ,"showOriginalHover": { "message": "Tampilkan teks asli saat diarahkan" }
+  ,"autoHistory": { "message": "Terjemahkan otomatis dari riwayat" }
+  ,"translationColor": { "message": "Warna terjemahan" }
+  ,"highlightColor": { "message": "Warna sorotan" }
+  ,"historyEmpty": { "message": "Belum ada riwayat terjemahan." }
+  ,"clearHistory": { "message": "Hapus riwayat" }
+  ,"back": { "message": "Kembali" }
+  ,"translationExperience": { "message": "Pengalaman terjemahan" }
+  ,"apiKeysAndAi": { "message": "Kunci API dan AI" }
+  ,"translationApis": { "message": "API terjemahan" }
+  ,"translationEngine": { "message": "Mesin terjemahan" }
+  ,"providerPriority": { "message": "Prioritas penyedia terjemahan" }
+  ,"aiProvider": { "message": "Penyedia AI" }
+  ,"defaultLanguages": { "message": "Bahasa bawaan" }
+  ,"homePanel": { "message": "Panel utama" }
+  ,"testAiConnection": { "message": "Uji koneksi AI" }
+  ,"testLibreTranslate": { "message": "Uji LibreTranslate" }
+  ,"enableLibreTranslate": { "message": "Aktifkan LibreTranslate" }
+}

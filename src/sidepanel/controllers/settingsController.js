@@ -34,6 +34,11 @@ function updateModeIndicator(prefs) {
   modeText.textContent = 'Free Fallback';
 }
 
+function providerLanguageCode(provider, code) {
+  if (provider !== 'azure') return code;
+  return { tl: 'fil', zh: 'zh-Hans', 'zh-TW': 'zh-Hant' }[code] || code;
+}
+
 export function createSettingsController({ sendToContent, sendToBackground, ensureContentScript, setStatus, initializeOptionsPage }) {
   let optionsInitialized = false;
 
@@ -43,6 +48,21 @@ export function createSettingsController({ sendToContent, sendToBackground, ensu
       const key = section.getAttribute('data-feature-section');
       if (!key) return;
       section.hidden = !featureFlags[key];
+    });
+  }
+
+  async function updateLanguageAvailability(provider) {
+    const selects = [document.getElementById('sourceLang'), document.getElementById('targetLang')].filter(Boolean);
+    selects.forEach((select) => Array.from(select.options).forEach((option) => { option.disabled = false; }));
+    if (!['azure', 'libre'].includes(provider)) return;
+    const response = await sendToBackground({ type: 'GET_PROVIDER_LANGUAGES', provider });
+    if (!response?.success) return;
+    const supported = new Set(response.languages || []);
+    selects.forEach((select) => {
+      Array.from(select.options).forEach((option) => {
+        if (option.value === 'auto') return;
+        option.disabled = !supported.has(providerLanguageCode(provider, option.value));
+      });
     });
   }
 
@@ -87,6 +107,7 @@ export function createSettingsController({ sendToContent, sendToBackground, ensu
 
     updateModeIndicator(prefs);
     applyFeatureVisibility(prefs.homeFeatureFlags);
+    await updateLanguageAvailability(prefs.provider || 'google');
   }
 
   async function saveCurrentPrefs() {
@@ -118,13 +139,16 @@ export function createSettingsController({ sendToContent, sendToBackground, ensu
       return;
     }
 
-    const details = response.logs
-      .map((entry, index) => {
-        return `${index + 1}. [${new Date(entry.timestamp).toLocaleTimeString()}] ${entry.type} - ${entry.provider} - ${entry.success ? 'OK' : 'FAILED'}`;
-      })
-      .join('\n');
-
-    alert(`Recent API Logs:\n\n${details}`);
+    const list = document.getElementById('apiLogList');
+    if (!list) return;
+    list.replaceChildren();
+    response.logs.forEach((entry) => {
+      const item = document.createElement('li');
+      const time = new Date(entry.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      item.textContent = `${time} · ${entry.provider} · ${entry.type} · ${entry.success ? 'OK' : 'Failed'}`;
+      list.appendChild(item);
+    });
+    document.getElementById('apiMonitor')?.setAttribute('open', '');
   }
 
   async function bind() {

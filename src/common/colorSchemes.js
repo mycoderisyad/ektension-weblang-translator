@@ -2,7 +2,7 @@
  * WebLang Translator — Translation Color Schemes
  *
  * Single source of truth for translation highlight colors used in
- * content scripts (ui.js, quickTranslate.js, tooltip.js, aiPopup.js).
+ * content scripts (ui.js, quickTranslate.js, tooltip.js).
  *
  * Aligned with color-pallate.md brand system:
  * - Brand Orange: #F59E3A

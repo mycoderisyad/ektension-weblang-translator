@@ -1,160 +1,197 @@
 import {
   DEFAULT_GEMINI_TTS_VOICE,
   GEMINI_TTS_MODEL,
-  normalizeGeminiTtsVoice
+  normalizeGeminiTtsVoice,
 } from '../common/geminiTts.js';
 import { getLanguageName } from '../common/languages.js';
-import { resolveProvider, createGeminiClient } from './aiProviders.js';
+import {
+  geminiRequest,
+  getAiProviderInfo,
+  resolveProvider,
+} from './aiProviders.js';
 
+export const AI_CHUNK_CHAR_LIMIT = 12_000;
+export const AI_SOURCE_CHAR_LIMIT = 48_000;
+export const AI_MAX_CHUNKS = 4;
 const AI_TRANSLATE_MAX_SPLIT_DEPTH = 2;
 
 function ensureProviderSettings(settings, key, model) {
-  if (settings && settings.aiProvider) {
-    return settings;
-  }
+  return settings?.aiProvider
+    ? settings
+    : { aiProvider: 'gemini', geminiKey: key, geminiModel: model };
+}
 
+function cleanJsonFence(text) {
+  return String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+}
+
+export function parseJsonOutput(rawText) {
+  const cleaned = cleanJsonFence(rawText);
+  const candidates = [cleaned];
+  const objectStart = cleaned.indexOf('{');
+  const objectEnd = cleaned.lastIndexOf('}');
+  const arrayStart = cleaned.indexOf('[');
+  const arrayEnd = cleaned.lastIndexOf(']');
+  if (objectStart >= 0 && objectEnd > objectStart) candidates.push(cleaned.slice(objectStart, objectEnd + 1));
+  if (arrayStart >= 0 && arrayEnd > arrayStart) candidates.push(cleaned.slice(arrayStart, arrayEnd + 1));
+  for (const candidate of candidates) {
+    try { return JSON.parse(candidate); } catch { /* try next candidate */ }
+  }
+  return null;
+}
+
+function cutAtBoundary(text, limit) {
+  if (text.length <= limit) return [text, ''];
+  const sample = text.slice(0, limit + 1);
+  const paragraph = sample.lastIndexOf('\n\n');
+  const sentence = Math.max(sample.lastIndexOf('. '), sample.lastIndexOf('! '), sample.lastIndexOf('? '));
+  const whitespace = sample.lastIndexOf(' ');
+  const cut = Math.max(paragraph, sentence, whitespace, Math.floor(limit * 0.75));
+  return [text.slice(0, cut).trim(), text.slice(cut).trim()];
+}
+
+export function splitAnalysisContent(sourceText) {
+  const normalized = String(sourceText || '').replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  const truncated = normalized.length > AI_SOURCE_CHAR_LIMIT;
+  let remaining = normalized.slice(0, AI_SOURCE_CHAR_LIMIT);
+  const chunks = [];
+  while (remaining && chunks.length < AI_MAX_CHUNKS) {
+    const [chunk, rest] = cutAtBoundary(remaining, AI_CHUNK_CHAR_LIMIT);
+    if (chunk) chunks.push(chunk);
+    remaining = rest;
+  }
+  return { chunks, truncated: truncated || Boolean(remaining), sourceLength: normalized.length };
+}
+
+function outputShape(type) {
+  if (type === 'AI_KEYWORDS') return '{"keywords":["keyword"]}';
+  if (type === 'AI_ANALYZE') {
+    return '{"sentiment":"...","readability":"...","themes":["..."],"observations":["..."]}';
+  }
+  return '{"sections":[{"heading":"Summary","body":"..."}],"plainText":"..."}';
+}
+
+function structuredGenerationConfig(type) {
+  const stringArray = { type: 'ARRAY', items: { type: 'STRING' } };
+  let responseSchema;
+  if (type === 'AI_KEYWORDS') {
+    responseSchema = { type: 'OBJECT', properties: { keywords: stringArray }, required: ['keywords'] };
+  } else if (type === 'AI_ANALYZE') {
+    responseSchema = {
+      type: 'OBJECT',
+      properties: {
+        sentiment: { type: 'STRING' },
+        readability: { type: 'STRING' },
+        themes: stringArray,
+        observations: stringArray,
+      },
+      required: ['sentiment', 'readability', 'themes', 'observations'],
+    };
+  } else {
+    responseSchema = {
+      type: 'OBJECT',
+      properties: {
+        sections: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: { heading: { type: 'STRING' }, body: { type: 'STRING' } },
+            required: ['heading', 'body'],
+          },
+        },
+        plainText: { type: 'STRING' },
+      },
+      required: ['sections', 'plainText'],
+    };
+  }
+  return { responseMimeType: 'application/json', responseSchema };
+}
+
+function buildAnalysisPrompt(type, text, langName, { partial = false } = {}) {
+  const instruction = {
+    AI_SUMMARIZE: 'Summarize the content accurately and concisely.',
+    AI_ANALYZE: 'Analyze sentiment, readability, main themes, and useful observations.',
+    AI_KEYWORDS: 'Extract up to 10 important words or short phrases without duplicates.',
+  }[type];
+  return [
+    instruction,
+    `Write the result in ${langName}.`,
+    partial ? 'This is one part of a longer source. Preserve facts needed for a later synthesis.' : '',
+    `Return only valid JSON matching this shape: ${outputShape(type)}`,
+    '',
+    text,
+  ].filter(Boolean).join('\n');
+}
+
+function normalizeResult(type, raw) {
+  const parsed = parseJsonOutput(raw);
+  if (type === 'AI_KEYWORDS') {
+    const values = Array.isArray(parsed) ? parsed : parsed?.keywords;
+    return { kind: 'keywords', keywords: Array.isArray(values) ? values.map(String).filter(Boolean).slice(0, 10) : cleanJsonFence(raw).split(',').map((v) => v.trim()).filter(Boolean).slice(0, 10) };
+  }
+  if (type === 'AI_ANALYZE') {
+    return {
+      kind: 'analysis',
+      sentiment: String(parsed?.sentiment || 'Not specified'),
+      readability: String(parsed?.readability || 'Not specified'),
+      themes: Array.isArray(parsed?.themes) ? parsed.themes.map(String) : [],
+      observations: Array.isArray(parsed?.observations) ? parsed.observations.map(String) : [cleanJsonFence(raw)].filter(Boolean),
+    };
+  }
+  const sections = Array.isArray(parsed?.sections)
+    ? parsed.sections.map((section) => ({ heading: String(section?.heading || 'Summary'), body: String(section?.body || '') })).filter((section) => section.body)
+    : [{ heading: 'Summary', body: cleanJsonFence(raw) }];
   return {
-    aiProvider: 'gemini',
-    geminiKey: key,
-    geminiModel: model,
+    kind: 'summary',
+    sections,
+    plainText: String(parsed?.plainText || sections.map((section) => section.body).join('\n\n')),
   };
 }
 
 function parseJsonArrayOutput(rawText, expectedLength) {
-  if (!rawText || typeof rawText !== 'string') {
-    return null;
+  const parsed = parseJsonOutput(rawText);
+  if (Array.isArray(parsed)) {
+    const normalized = parsed.map((item) => typeof item === 'string' ? item.trim() : '');
+    if (normalized.length === expectedLength) return normalized;
+    if (expectedLength === 1 && normalized[0]) return [normalized[0]];
   }
-
-  const trimmed = rawText.trim();
-
-  const candidates = [trimmed];
-  const firstBracket = trimmed.indexOf('[');
-  const lastBracket = trimmed.lastIndexOf(']');
-  if (firstBracket !== -1 && lastBracket !== -1 && lastBracket > firstBracket) {
-    candidates.push(trimmed.slice(firstBracket, lastBracket + 1));
-  }
-
-  for (const candidate of candidates) {
-    try {
-      const parsed = JSON.parse(candidate);
-      if (!Array.isArray(parsed)) {
-        continue;
-      }
-      const normalized = parsed
-        .map((item) => (typeof item === 'string' ? item.trim() : ''));
-
-      if (expectedLength === 1 && normalized.length > 0) {
-        return [normalized[0]];
-      }
-
-      if (normalized.length !== expectedLength) {
-        continue;
-      }
-
-      return normalized;
-    } catch {
-      continue;
-    }
-  }
-
-  if (expectedLength === 1) {
-    const plainText = trimmed
-      .replace(/^```(?:json)?\s*/i, '')
-      .replace(/\s*```$/, '')
-      .trim();
-
-    if (plainText) {
-      return [plainText.replace(/^"|"$/g, '').trim()];
-    }
-  }
-
+  if (expectedLength === 1 && cleanJsonFence(rawText)) return [cleanJsonFence(rawText).replace(/^"|"$/g, '')];
   return null;
 }
 
 function buildTranslatePrompt(texts, sourceLang, targetLang) {
   const sourceName = sourceLang === 'auto' ? 'auto-detected language' : getLanguageName(sourceLang);
-  const targetName = getLanguageName(targetLang);
-  const jsonInput = JSON.stringify(texts);
-
   return [
-    `Translate each text from ${sourceName} to ${targetName}.`,
-    'Return ONLY a valid JSON array of translated strings with the exact same item count and order.',
-    'Do not add markdown, numbering, or extra explanations.',
-    `Input JSON array: ${jsonInput}`,
+    `Translate each text from ${sourceName} to ${getLanguageName(targetLang)}.`,
+    'Return only a valid JSON array with the same item count and order.',
+    JSON.stringify(texts),
   ].join('\n');
 }
 
 async function translateBatchOnce(generate, texts, sourceLang, targetLang) {
   try {
-    const prompt = buildTranslatePrompt(texts, sourceLang, targetLang);
-    const raw = await generate(prompt);
-    if (!raw || typeof raw !== 'string') {
-      return {
-        translations: null,
-        hardFailure: true,
-      };
-    }
-
-    return {
-      translations: parseJsonArrayOutput(raw, texts.length),
-      hardFailure: false,
-    };
-  } catch (error) {
-    console.error('[AIService] Batch AI translation failed:', error);
-    return {
-      translations: null,
-      hardFailure: true,
-    };
+    const raw = await generate(buildTranslatePrompt(texts, sourceLang, targetLang));
+    return { translations: parseJsonArrayOutput(raw, texts.length), hardFailure: false };
+  } catch {
+    return { translations: null, hardFailure: true };
   }
 }
 
 async function translateWithAdaptiveSplit(generate, texts, sourceLang, targetLang, depth = 0) {
-  const { translations, hardFailure } = await translateBatchOnce(
-    generate,
-    texts,
-    sourceLang,
-    targetLang
-  );
-
-  if (translations) {
-    return translations;
-  }
-
-  if (hardFailure || texts.length <= 1 || depth >= AI_TRANSLATE_MAX_SPLIT_DEPTH) {
-    return Array(texts.length).fill(null);
-  }
-
+  const { translations, hardFailure } = await translateBatchOnce(generate, texts, sourceLang, targetLang);
+  if (translations) return translations;
+  if (hardFailure || texts.length <= 1 || depth >= AI_TRANSLATE_MAX_SPLIT_DEPTH) return Array(texts.length).fill(null);
   const splitIndex = Math.ceil(texts.length / 2);
-  const left = texts.slice(0, splitIndex);
-  const right = texts.slice(splitIndex);
-
-  const leftResult = await translateWithAdaptiveSplit(
-    generate,
-    left,
-    sourceLang,
-    targetLang,
-    depth + 1
-  );
-  const rightResult = await translateWithAdaptiveSplit(
-    generate,
-    right,
-    sourceLang,
-    targetLang,
-    depth + 1
-  );
-
-  return [...leftResult, ...rightResult];
+  const left = await translateWithAdaptiveSplit(generate, texts.slice(0, splitIndex), sourceLang, targetLang, depth + 1);
+  const right = await translateWithAdaptiveSplit(generate, texts.slice(splitIndex), sourceLang, targetLang, depth + 1);
+  return [...left, ...right];
 }
 
 function extractAudioPayload(data) {
-  const parts = data?.candidates?.[0]?.content?.parts || [];
-  const audioPart = parts.find((part) => part.inlineData?.data);
-
-  if (!audioPart?.inlineData?.data) return null;
-
+  const audioPart = (data?.candidates?.[0]?.content?.parts || []).find((part) => part.inlineData?.data);
+  if (!audioPart) return null;
   const mimeType = audioPart.inlineData.mimeType || 'audio/L16;rate=24000';
   const rateMatch = mimeType.match(/rate=(\d+)/i);
-
   return {
     audioBase64: audioPart.inlineData.data,
     mimeType,
@@ -164,83 +201,71 @@ function extractAudioPayload(data) {
   };
 }
 
-const GeminiAI = (() => {
-  async function summarize(text, key, targetLang = 'id', model, settings) {
-    const langName = getLanguageName(targetLang);
-    const prompt = `Create a brief and easy-to-understand summary of the following text in ${langName}:\n\n${text}`;
-    const generate = resolveProvider(ensureProviderSettings(settings, key, model));
-    if (!generate) return null;
-    return generate(prompt);
+async function run(type, sourceContext, targetLang, settings, { requestId, onProgress } = {}) {
+  const info = getAiProviderInfo(settings);
+  const generate = resolveProvider(settings, { requestId });
+  const { chunks, truncated, sourceLength } = splitAnalysisContent(sourceContext?.text || '');
+  if (!chunks.length) throw new Error('No readable content found');
+  const langName = getLanguageName(targetLang);
+  const partials = [];
+
+  for (let index = 0; index < chunks.length; index++) {
+    onProgress?.({ requestId, current: index + 1, total: chunks.length + (chunks.length > 1 ? 1 : 0), stage: 'analyzing' });
+    partials.push(await generate(
+      buildAnalysisPrompt(type, chunks[index], langName, { partial: chunks.length > 1 }),
+      { generationConfig: structuredGenerationConfig(type) }
+    ));
   }
 
-  async function analyze(text, key, targetLang = 'id', model, settings) {
-    const langName = getLanguageName(targetLang);
-    const prompt = `Analyze the following text in ${langName}. Provide results including: sentiment, readability level, and main themes.\n\nText:\n${text}`;
-    const generate = resolveProvider(ensureProviderSettings(settings, key, model));
-    if (!generate) return null;
-    return generate(prompt);
+  let raw = partials[0];
+  if (partials.length > 1) {
+    onProgress?.({ requestId, current: chunks.length + 1, total: chunks.length + 1, stage: 'synthesizing' });
+    raw = await generate([
+      'Combine these partial results into one accurate result without repetition.',
+      `Write in ${langName}. Return only JSON matching: ${outputShape(type)}`,
+      ...partials.map((part, index) => `Part ${index + 1}:\n${part}`),
+    ].join('\n\n'), { generationConfig: structuredGenerationConfig(type) });
   }
 
-  async function keywords(text, key, targetLang = 'id', model, settings) {
-    const langName = getLanguageName(targetLang);
-    const prompt = `From the following text, extract 10 most important keywords in ${langName} (only words/phrases, separated by commas):\n\n${text}`;
-    const generate = resolveProvider(ensureProviderSettings(settings, key, model));
-    if (!generate) return null;
-    return generate(prompt);
-  }
+  return {
+    result: normalizeResult(type, raw),
+    provider: info.name,
+    model: info.model,
+    meta: {
+      source: sourceContext?.kind || 'page',
+      provider: info.name,
+      model: info.model,
+      wordCount: sourceContext?.wordCount || String(sourceContext?.text || '').trim().split(/\s+/).filter(Boolean).length,
+      chunkCount: chunks.length,
+      truncated: Boolean(sourceContext?.truncated || truncated),
+      sourceLength,
+      generatedAt: new Date().toISOString(),
+    },
+  };
+}
 
-  async function translateTexts(texts, sourceLang = 'auto', targetLang = 'id', settings = {}) {
-    if (!Array.isArray(texts) || texts.length === 0) {
-      return [];
-    }
+export const GeminiAI = {
+  run,
+  summarize: (text, key, targetLang = 'id', model, settings, options) => run('AI_SUMMARIZE', { kind: 'page', text }, targetLang, ensureProviderSettings(settings, key, model), options),
+  analyze: (text, key, targetLang = 'id', model, settings, options) => run('AI_ANALYZE', { kind: 'page', text }, targetLang, ensureProviderSettings(settings, key, model), options),
+  keywords: (text, key, targetLang = 'id', model, settings, options) => run('AI_KEYWORDS', { kind: 'page', text }, targetLang, ensureProviderSettings(settings, key, model), options),
 
-    const generate = resolveProvider(settings);
-    if (!generate) {
-      return null;
-    }
+  async translateTexts(texts, sourceLang = 'auto', targetLang = 'id', settings = {}) {
+    if (!Array.isArray(texts) || !texts.length) return [];
+    const parsed = await translateWithAdaptiveSplit(resolveProvider(settings), texts, sourceLang, targetLang);
+    return parsed.some((item) => item?.trim()) ? parsed.map((item) => item?.trim() || null) : null;
+  },
 
-    const parsed = await translateWithAdaptiveSplit(generate, texts, sourceLang, targetLang);
-    const hasAnyResult = parsed.some((item) => typeof item === 'string' && item.trim());
-
-    if (!hasAnyResult) {
-      return null;
-    }
-
-    return parsed.map((item) => (item && item.trim() ? item : null));
-  }
-
-  async function generateSpeech(text, key, targetLang = 'en', voice = DEFAULT_GEMINI_TTS_VOICE) {
-    const client = createGeminiClient(key);
-    if (!client) {
-      return null;
-    }
-
-    const langName = getLanguageName(targetLang);
-    const selectedVoice = normalizeGeminiTtsVoice(voice);
-    const prompt = `Read the following text exactly as written in ${langName}. Do not add, remove, or translate anything.\n\n${text}`;
-    let data;
-    try {
-      data = await client.models.generateContent({
-        model: GEMINI_TTS_MODEL,
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        config: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: selectedVoice },
-            },
-          },
-        },
-      });
-    } catch (error) {
-      console.error('[AIService] Gemini speech generation failed:', error);
-      return null;
-    }
-
+  async generateSpeech(text, key, targetLang = 'en', voice = DEFAULT_GEMINI_TTS_VOICE) {
+    const data = await geminiRequest({
+      key,
+      model: GEMINI_TTS_MODEL,
+      contents: [{ role: 'user', parts: [{ text: `Read this exactly as written in ${getLanguageName(targetLang)}:\n\n${text}` }] }],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: normalizeGeminiTtsVoice(voice) } } },
+      },
+    });
     return extractAudioPayload(data);
-  }
-
-  return { summarize, analyze, keywords, translateTexts, generateSpeech };
-})();
-
-export { GeminiAI };
+  },
+};

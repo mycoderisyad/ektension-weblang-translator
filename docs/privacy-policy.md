@@ -12,7 +12,7 @@ permalink: /privacy-policy/
 
 # Privacy Policy for WebLang Translator
 
-**Last Updated:** March 22, 2026
+**Last Updated:** August 20, 2026
 
 ## Overview
 
@@ -30,7 +30,7 @@ Depending on the features you use, the extension may access:
 - Text you send to AI analysis or Gemini TTS
 - Page metadata needed for translation history, including page URL and page title
 - Settings you configure, including provider preferences, UI preferences, and feature toggles
-- API keys you provide for Google, Azure, or Gemini services
+- API keys you provide for translation or AI services
 
 The extension is not intended to collect personal data for the developer. However, the text you translate or analyze may include personal or sensitive information depending on the site you use.
 
@@ -50,13 +50,12 @@ This may include:
 - Optional home feature toggles
 - Translation provider selection
 - Gemini model and Gemini voice preferences
-- API keys you enter for supported providers
 
-Depending on your browser account settings, sync storage may be synchronized by the browser vendor across signed-in devices.
+Depending on your browser account settings, these nonsecret preferences may be synchronized by the browser vendor across signed-in devices. API keys are not stored in sync storage.
 
 ### Local Storage
 
-The extension stores recent translation history in `chrome.storage.local`.
+The extension stores API keys, recent translation history, a short sanitized provider activity log, and the latest AI result in `chrome.storage.local` on the current device.
 
 History entries may include:
 
@@ -70,11 +69,11 @@ History entries may include:
 
 History is used to show recent activity and to support automatic re-translation when a page URL exactly matches a saved history entry and the feature is enabled.
 
-The extension also stores the latest AI output locally when needed for export actions.
+The activity log keeps at most 20 entries for up to seven days. It records provider status and request type, not page text or API keys.
 
-### Session Storage
+### In-Memory Cache
 
-The translation engine may cache translation results temporarily in `sessionStorage` inside the active tab to reduce repeated translation work during the current tab session.
+The translation engine keeps a bounded translation cache in content-script memory. It is discarded when the tab or content-script session ends and is not written to the website's storage.
 
 ## How Data Is Used
 
@@ -99,13 +98,13 @@ Supported providers in the current project include:
 - Google Translate web endpoints
 - Microsoft Azure Translator
 - MyMemory
-- LibreTranslate
+- LibreTranslate, only after you configure an endpoint and grant that host permission
 
 Requests may include the text being translated, source language, target language, and your API key when required by the provider.
 
 ### AI and TTS Providers
 
-If you enable and use AI Analysis or Gemini TTS, the relevant text may be sent to Google Gemini.
+If you enable and use AI Analysis, the relevant page or selection text is sent only to the AI provider you selected: Google Gemini, OpenAI, or OpenRouter. The extension does not switch AI providers automatically. Gemini TTS sends the requested speech text to Google Gemini.
 
 This can include requests for:
 
@@ -132,11 +131,10 @@ We do not operate a separate backend that receives your translation history, set
 |---|---|
 | `storage` | Save extension settings, AI result metadata, and translation history |
 | `activeTab` | Support user-initiated tab interactions where needed |
-| `scripting` | Inject scripts or CSS used by extension features |
+| `scripting` | Inject the extension content script when a supported page requires it |
 | `downloads` | Export translation and AI results to local files |
 | `sidePanel` | Display the extension UI in Chrome's side panel |
 | `contextMenus` | Add translation actions to the browser context menu |
-| `alarms` | Keep background work alive during longer translation tasks |
 | Access to `http` and `https` pages through content scripts | Read page text and apply translations on supported websites |
 | Host permissions for provider endpoints | Send requests to translation and AI services used by the extension |
 
@@ -144,7 +142,8 @@ We do not operate a separate backend that receives your translation history, set
 
 - Settings remain stored until you change them, clear extension storage, or uninstall the extension
 - Local history remains stored until you clear it or remove extension storage
-- Session cache remains tied to the active tab session
+- The in-memory translation cache ends with the active tab or content-script session
+- Sanitized provider activity entries expire after seven days and are capped at 20 entries
 - Exported files remain wherever you choose to save them
 
 ## Security

@@ -1,0 +1,55 @@
+{
+  "appName": { "message": "WebLang Translator" },
+  "appDescription": { "message": "Translate web pages and analyze content with your chosen providers." },
+  "translatePage": { "message": "Translate page" },
+  "translateAction": { "message": "Translate" },
+  "stopTranslation": { "message": "Stop" },
+  "stoppingTranslation": { "message": "Stopping…" },
+  "cleanTranslation": { "message": "Clean" },
+  "translation": { "message": "Translation" },
+  "mode": { "message": "Mode" },
+  "engine": { "message": "Engine" },
+  "sourceLanguage": { "message": "Source language" },
+  "targetLanguage": { "message": "Target language" },
+  "translateSelection": { "message": "Translate selection with WebLang" },
+  "translateThisPage": { "message": "Translate this page with WebLang" },
+  "restoreOriginal": { "message": "Restore original" },
+  "aiAnalysis": { "message": "AI Analysis" },
+  "contentSource": { "message": "Content source" },
+  "page": { "message": "Page" },
+  "selection": { "message": "Selection" },
+  "summarize": { "message": "Summarize" },
+  "summarizing": { "message": "Summarizing…" },
+  "analyze": { "message": "Analyze" },
+  "analyzing": { "message": "Analyzing…" },
+  "keywords": { "message": "Keywords" },
+  "extractingKeywords": { "message": "Extracting…" },
+  "cancel": { "message": "Cancel" },
+  "copy": { "message": "Copy" },
+  "clear": { "message": "Clear" },
+  "settings": { "message": "Settings" },
+  "saveSettings": { "message": "Save settings" },
+  "history": { "message": "Translation History" }
+  ,"paragraph": { "message": "Paragraph" }
+  ,"fullPage": { "message": "Full Page" }
+  ,"defaultLabel": { "message": "Default" }
+  ,"quickTranslate": { "message": "Quick translate" }
+  ,"showOriginalHover": { "message": "Show original text on hover" }
+  ,"autoHistory": { "message": "Auto translate from history" }
+  ,"translationColor": { "message": "Translation Color" }
+  ,"highlightColor": { "message": "Highlight Color" }
+  ,"historyEmpty": { "message": "No translations recorded yet." }
+  ,"clearHistory": { "message": "Clear History" }
+  ,"back": { "message": "Back" }
+  ,"translationExperience": { "message": "Translation Experience" }
+  ,"apiKeysAndAi": { "message": "API Keys and AI" }
+  ,"translationApis": { "message": "Translation APIs" }
+  ,"translationEngine": { "message": "Translation Engine" }
+  ,"providerPriority": { "message": "Translation Provider Priority" }
+  ,"aiProvider": { "message": "AI Provider" }
+  ,"defaultLanguages": { "message": "Default Languages" }
+  ,"homePanel": { "message": "Home Panel" }
+  ,"testAiConnection": { "message": "Test AI connection" }
+  ,"testLibreTranslate": { "message": "Test LibreTranslate" }
+  ,"enableLibreTranslate": { "message": "Enable LibreTranslate" }
+}

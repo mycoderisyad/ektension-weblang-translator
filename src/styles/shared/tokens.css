@@ -109,7 +109,9 @@
   --muted:          var(--surface-muted);
   --transition:     var(--transition-fast);
   --radius:         var(--radius-xl);
-  --radius-sm:      var(--radius-lg);
+  /* NOTE: never alias a primary token here. `--radius-sm: var(--radius-lg)`
+     used to live on this line and silently redefined the 6px token above to
+     14px for every consumer. */
   --shadow:         var(--shadow-lg);
 
   /* Popup-specific shorthands */

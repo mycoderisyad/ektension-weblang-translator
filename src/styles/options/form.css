@@ -25,6 +25,7 @@ form .switch-control {
 
 input[type="text"],
 input[type="password"],
+input[type="url"],
 select {
   width: 100%;
   box-sizing: border-box;
@@ -37,6 +38,7 @@ select {
   color: var(--text-options);
   font-size: 13.8px;
   font-family: var(--font-base);
+  min-height: 44px;
   transition:
     border var(--transition-base),
     box-shadow var(--transition-base),
@@ -45,6 +47,7 @@ select {
 
 input[type="text"]:focus,
 input[type="password"]:focus,
+input[type="url"]:focus,
 select:focus {
   border-color: var(--focus-ring);
   outline: none;
@@ -75,6 +78,8 @@ input:disabled, select:disabled {
   align-items: center;
   justify-content: center;
   outline: none;
+  min-width: 44px;
+  min-height: 44px;
 }
 
 .toggle-password:hover,
@@ -143,6 +148,7 @@ button[type="submit"]:focus {
   cursor: pointer;
   margin-top: var(--sp-2);
   width: 100%;
+  min-height: 44px;
   transition:
     background var(--transition-base),
     color var(--transition-base),

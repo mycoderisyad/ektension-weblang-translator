@@ -3,6 +3,7 @@ import { RateLimiter } from "../common/rateLimiter.js";
 import { TranslationHistory, isValidHistoryUrl } from "../common/history.js";
 import { ExportUtils } from "./export.js";
 import { UniversalTranslator } from "./translator.js";
+import { TranslateProvider } from "./providers.js";
 import { GeminiAI } from "./aiService.js";
 import {
   DEFAULT_GEMINI_TTS_VOICE,
@@ -10,12 +11,13 @@ import {
 } from "../common/geminiTts.js";
 import { isFeatureEnabled } from "../common/featureFlags.js";
 import { RuntimeEvents } from "../common/runtimeEvents.js";
+import { t } from "../common/i18n.js";
+import { AiProviderError, cancelAiRequest, getAiProviderInfo } from "./aiProviders.js";
 
 const CONTEXT_MENU_IDS = {
   translateSelection: "weblang-translate-selection",
   translatePage: "weblang-translate-page",
 };
-const KEEPALIVE_ALARM = "weblang-keepalive";
 const RUNTIME_EVENT_TYPES = new Set(Object.values(RuntimeEvents));
 const autoAppliedTabs = new Map();
 
@@ -24,7 +26,7 @@ chrome.action.onClicked.addListener(async (tab) => {
   await chrome.sidePanel.open({ tabId: tab.id });
 });
 
-const apiLogs = [];
+let apiLogs = [];
 
 function broadcastRuntimeEvent(type, payload = {}) {
   try {
@@ -124,14 +126,6 @@ async function clearBadge(tabId) {
   await chrome.action.setBadgeText({ tabId, text: "" });
 }
 
-async function startKeepalive() {
-  await chrome.alarms.create(KEEPALIVE_ALARM, { periodInMinutes: 0.5 });
-}
-
-async function stopKeepalive() {
-  await chrome.alarms.clear(KEEPALIVE_ALARM);
-}
-
 async function triggerPageTranslation(tab) {
   const prefs = await getTranslationPrefs();
   return sendMessageToTab(tab.id, {
@@ -214,13 +208,13 @@ function createContextMenus() {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: CONTEXT_MENU_IDS.translateSelection,
-      title: "Translate Selection with WebLang",
+      title: t("translateSelection", "Translate Selection with WebLang"),
       contexts: ["selection"],
     });
 
     chrome.contextMenus.create({
       id: CONTEXT_MENU_IDS.translatePage,
-      title: "Translate This Page with WebLang",
+      title: t("translateThisPage", "Translate This Page with WebLang"),
       contexts: ["page"],
     });
   });
@@ -283,20 +277,20 @@ chrome.commands.onCommand.addListener(async (command) => {
   }
 });
 
-chrome.alarms.onAlarm.addListener(async (alarm) => {
-  if (alarm.name === KEEPALIVE_ALARM) {
-    await chrome.runtime.getPlatformInfo();
+async function addApiLog(entry) {
+  if (!apiLogs.length) {
+    const stored = await StorageUtils.getLocal(["apiActivityLogs"]);
+    apiLogs = Array.isArray(stored.apiActivityLogs) ? stored.apiActivityLogs : [];
   }
-});
-
-function addApiLog(entry) {
   apiLogs.unshift({
     timestamp: new Date().toISOString(),
     ...entry,
   });
-  if (apiLogs.length > 50) {
-    apiLogs.length = 50;
-  }
+  const oldestAllowed = Date.now() - (7 * 24 * 60 * 60 * 1000);
+  apiLogs = apiLogs
+    .filter((log) => Date.parse(log.timestamp) >= oldestAllowed)
+    .slice(0, 20);
+  await StorageUtils.setLocal({ apiActivityLogs: apiLogs });
   broadcastRuntimeEvent(RuntimeEvents.API_LOG_UPDATED, {
     currentApi: apiLogs[0]?.provider || "None",
   });
@@ -309,29 +303,22 @@ function addApiLog(entry) {
  * @param {string} targetLang
  * @param {object} apiSettings
  */
-async function handleAiRequest(type, text, targetLang, apiSettings) {
-  const { geminiKey, geminiModel } = apiSettings;
-
-  const methodMap = {
-    AI_SUMMARIZE: GeminiAI.summarize,
-    AI_ANALYZE: GeminiAI.analyze,
-    AI_KEYWORDS: GeminiAI.keywords,
-  };
-
-  const method = methodMap[type];
-  if (!method) {
-    return { success: false, error: `Unknown AI request type: ${type}` };
+async function handleAiRequest(type, sourceContext, targetLang, apiSettings, requestId) {
+  const providerInfo = getAiProviderInfo(apiSettings);
+  try {
+    const response = await GeminiAI.run(type, sourceContext, targetLang, apiSettings, {
+      requestId,
+      onProgress: (progress) => broadcastRuntimeEvent(RuntimeEvents.AI_PROGRESS, progress),
+    });
+    await addApiLog({ type, provider: response.provider, model: response.model, success: true, targetLang });
+    return { success: true, ...response };
+  } catch (error) {
+    const details = error instanceof AiProviderError
+      ? error.toJSON()
+      : { message: error?.message || "AI request failed", provider: providerInfo.name, model: providerInfo.model, code: "internal_error", status: 0, retryable: false };
+    await addApiLog({ type, provider: details.provider, model: details.model, success: false, code: details.code, status: details.status, targetLang });
+    return { success: false, error: details.message, details };
   }
-
-  const result = await method(text, geminiKey, targetLang, geminiModel, apiSettings);
-
-  const providerName = apiSettings.aiProvider || "gemini";
-  addApiLog({ type, provider: providerName, success: !!result, targetLang });
-
-  if (result) {
-    return { success: true, result };
-  }
-  return { success: false, error: `${type} failed` };
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -357,6 +344,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const apiKeys = await StorageUtils.get([
         "googleKey",
         "azureKey",
+        "azureRegion",
         "geminiKey",
         "enableAiService",
         "enableGeminiTts",
@@ -375,18 +363,33 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         "geminiModels",
         "openaiModels",
         "openrouterModels",
+        "libreEndpoint",
+        "libreKey",
+        "libreEnabled",
       ]);
       const provider = apiKeys.provider || "google";
 
       // ----- API test -----
-      if (message.action === "testAPI") {
+      if (message.action === "testAPI" || message.type === "TEST_TRANSLATION_PROVIDER") {
+        const requestedProvider = message.provider || message.apiType || provider;
+        const testSettings = {
+          ...apiKeys,
+          ...(message.settings || {}),
+          provider: requestedProvider,
+        };
+        if (message.apiKey) {
+          if (requestedProvider === "azure") testSettings.azureKey = message.apiKey;
+          else if (requestedProvider === "libre") testSettings.libreKey = message.apiKey;
+          else testSettings.googleKey = message.apiKey;
+        }
         const result = await UniversalTranslator.translate({
           text: "Hello world",
           from: "en",
           to: "id",
-          provider,
-          apiKeys,
+          provider: requestedProvider,
+          apiKeys: testSettings,
           useFreeMode: false,
+          strictProvider: true,
         });
         if (result?.text && result.text !== "Hello world") {
           sendResponse({ success: true, result: result.text });
@@ -445,11 +448,52 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       if (message.type === "PAGE_TRANSLATION_STARTED") {
         const tabId = sender?.tab?.id;
-        await startKeepalive();
         await setBadge(tabId, { text: "...", color: "#f59e0b" });
         broadcastRuntimeEvent(RuntimeEvents.PAGE_TRANSLATION_STARTED, {
           tabId,
           url: message.url || sender?.tab?.url || "",
+        });
+        sendResponse({ success: true });
+        return;
+      }
+
+      if (message.type === "GET_PROVIDER_LANGUAGES") {
+        const requestedProvider = message.provider || provider;
+        const stored = await StorageUtils.getLocal(["providerLanguageCapabilities"]);
+        const cache = stored.providerLanguageCapabilities || {};
+        const cached = cache[requestedProvider];
+        const fresh = cached && (Date.now() - cached.updatedAt < 24 * 60 * 60 * 1000);
+        if (fresh) {
+          sendResponse({ success: true, languages: cached.languages, cached: true });
+          return;
+        }
+
+        let languages = null;
+        let etag = cached?.etag || "";
+        if (requestedProvider === "azure") {
+          const result = await TranslateProvider.getAzureLanguages(etag);
+          if (result?.notModified && cached) languages = cached.languages;
+          else if (result) { languages = result.languages; etag = result.etag; }
+        } else if (requestedProvider === "libre" && apiKeys.libreEndpoint) {
+          languages = await TranslateProvider.getLibreLanguages(apiKeys.libreEndpoint);
+        }
+
+        if (!languages) {
+          sendResponse({ success: false, error: "Provider language list is unavailable" });
+          return;
+        }
+        cache[requestedProvider] = { languages, etag, updatedAt: Date.now() };
+        await StorageUtils.setLocal({ providerLanguageCapabilities: cache });
+        sendResponse({ success: true, languages, cached: false });
+        return;
+      }
+
+      if (message.type === "PAGE_TRANSLATION_PROGRESS") {
+        broadcastRuntimeEvent(RuntimeEvents.PAGE_TRANSLATION_PROGRESS, {
+          tabId: sender?.tab?.id || null,
+          current: Number(message.current) || 0,
+          total: Number(message.total) || 0,
+          message: message.message || "Translating...",
         });
         sendResponse({ success: true });
         return;
@@ -473,7 +517,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       if (message.type === "PAGE_TRANSLATION_FINISHED") {
         const tabId = sender?.tab?.id;
-        await stopKeepalive();
 
         if (message.success) {
           await setBadge(tabId, { text: "OK", color: "#16a34a" });
@@ -508,7 +551,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       if (message.type === "PAGE_TRANSLATION_RESTORED") {
-        await stopKeepalive();
         await clearBadge(sender?.tab?.id);
         broadcastRuntimeEvent(RuntimeEvents.PAGE_TRANSLATION_RESTORED, {
           tabId: sender?.tab?.id || null,
@@ -591,13 +633,36 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return;
         }
 
-        const response = await handleAiRequest(
-          message.type,
-          message.text,
-          message.targetLang || "id",
-          apiKeys,
-        );
+        const sourceContext = message.sourceContext || {
+          kind: "page",
+          text: message.text || "",
+          title: "",
+          url: "",
+          wordCount: String(message.text || "").trim().split(/\s+/).filter(Boolean).length,
+          truncated: false,
+        };
+        const response = await handleAiRequest(message.type, sourceContext, message.targetLang || "id", apiKeys, message.requestId);
         sendResponse(response);
+        return;
+      }
+
+      if (message.type === "AI_CANCEL") {
+        sendResponse({ success: cancelAiRequest(message.requestId) });
+        return;
+      }
+
+      if (message.type === "TEST_AI_PROVIDER") {
+        const testSettings = { ...apiKeys, ...(message.settings || {}) };
+        const response = await handleAiRequest(
+          "AI_SUMMARIZE",
+          { kind: "selection", text: "WebLang connection test.", title: "", url: "", wordCount: 3, truncated: false },
+          message.targetLang || "en",
+          testSettings,
+          message.requestId || `test-${Date.now()}`,
+        );
+        sendResponse(response.success
+          ? { success: true, provider: response.provider, model: response.model }
+          : response);
         return;
       }
 
@@ -643,32 +708,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
 
-      // ----- CSS injection for AI popup -----
-      if (message.type === "INJECT_CONTENT_CSS") {
-        const ALLOWED_CSS_FILES = ["styles/content/aiPopup.css"];
-        const tabId = sender?.tab?.id;
-        if (!tabId || !message.file) {
-          sendResponse({ success: false, error: "Missing tabId or file" });
-          return;
-        }
-        if (!ALLOWED_CSS_FILES.includes(message.file)) {
-          sendResponse({ success: false, error: "CSS file not permitted" });
-          return;
-        }
-        try {
-          await chrome.scripting.insertCSS({
-            target: { tabId },
-            files: [message.file],
-          });
-          sendResponse({ success: true });
-        } catch (e) {
-          sendResponse({ success: false, error: e.message });
-        }
-        return;
-      }
-
       // ----- API logs -----
       if (message.type === "GET_API_LOGS") {
+        if (!apiLogs.length) {
+          const stored = await StorageUtils.getLocal(["apiActivityLogs"]);
+          apiLogs = Array.isArray(stored.apiActivityLogs) ? stored.apiActivityLogs : [];
+        }
+        const oldestAllowed = Date.now() - (7 * 24 * 60 * 60 * 1000);
+        apiLogs = apiLogs.filter((log) => Date.parse(log.timestamp) >= oldestAllowed).slice(0, 20);
+        await StorageUtils.setLocal({ apiActivityLogs: apiLogs });
         sendResponse({
           success: true,
           logs: apiLogs.slice(0, 10),

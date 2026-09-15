@@ -1,0 +1,29 @@
+/* The status line sits under the select instead of beside it: at side-panel
+   widths the inline layout squeezed the dropdown and pushed messages such as
+   "Unavailable on this page" past the card edge. */
+.ai-source-row { display: flex; flex-direction: column; gap: var(--sp-1); margin-bottom: var(--sp-3); }
+.ai-source-row .form-group { min-width: 0; }
+.ai-source-row .form-select.small { margin-bottom: 0; }
+.ai-source-meta { color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.ai-progress, .inline-message, .ai-result { margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--border-subtle); }
+.ai-progress-copy, .ai-result-head, .ai-result-actions, .inline-message-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.ai-progress-copy { color: var(--text-secondary); font-size: 12px; margin-bottom: var(--sp-2); }
+.ai-progress progress { width: 100%; accent-color: var(--color-info); }
+.inline-message--error { background: var(--color-danger-muted); border: 1px solid var(--color-danger-border); border-radius: var(--radius-md); padding: var(--sp-3); color: var(--text-primary); }
+.inline-message strong, .inline-message span { display: block; }
+.inline-message span { margin-top: var(--sp-1); color: var(--text-secondary); overflow-wrap: anywhere; }
+.inline-message-actions { justify-content: flex-start; margin-top: var(--sp-3); }
+.ai-result h3, .ai-result h4 { margin: 0; color: var(--text-primary); text-wrap: balance; }
+.ai-result h3 { font-size: 15px; }
+.ai-result h4 { font-size: 13px; margin-top: var(--sp-3); }
+.ai-result-head p { margin: var(--sp-1) 0 0; color: var(--text-secondary); font-size: 11px; overflow-wrap: anywhere; }
+.ai-result-body { margin-top: var(--sp-3); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.ai-result-body p { margin: var(--sp-1) 0 0; }
+.ai-result-body ul { padding-left: 20px; margin: var(--sp-2) 0 0; }
+.ai-result-body dl { display: grid; grid-template-columns: minmax(76px, auto) 1fr; gap: var(--sp-2); margin: 0; }
+.ai-result-body dt { color: var(--text-secondary); }
+.ai-result-body dd { margin: 0; }
+.ai-result-actions { justify-content: flex-start; margin-top: var(--sp-4); }
+.keyword-list { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.keyword-list span { background: var(--color-info-muted); border: 1px solid var(--color-info-border); border-radius: var(--radius-full); padding: 5px 9px; }
+.ai-result-actions, .inline-message-actions { flex-wrap: wrap; }

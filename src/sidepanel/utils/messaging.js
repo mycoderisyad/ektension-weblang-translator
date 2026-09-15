@@ -60,9 +60,13 @@ export function sendToContent(msg, timeout = 5000, tabId = null) {
   });
 }
 
-export function sendToBackground(msg) {
+export function sendToBackground(msg, timeout = 15_000) {
   return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      resolve({ success: false, error: 'Background request timed out', details: { code: 'timeout' } });
+    }, timeout);
     chrome.runtime.sendMessage(msg, (response) => {
+      clearTimeout(timer);
       if (chrome.runtime.lastError) {
         resolve({ success: false, error: chrome.runtime.lastError.message });
         return;

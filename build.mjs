@@ -7,12 +7,14 @@ async function copyStaticFiles() {
   await mkdir('build/sidepanel', { recursive: true });
   await mkdir('build/options', { recursive: true });
   await mkdir('build/assets', { recursive: true });
+  await mkdir('build/_locales', { recursive: true });
 
   await copyFile('manifest.json', 'build/manifest.json');
   await copyFile('src/sidepanel/sidepanel.html', 'build/sidepanel/sidepanel.html');
   await copyFile('src/options/options.html', 'build/options/options.html');
 
   await cp('assets', 'build/assets', { recursive: true, force: true });
+  await cp('src/_locales', 'build/_locales', { recursive: true, force: true });
 }
 
 async function run() {
@@ -27,7 +29,6 @@ async function run() {
       'options/options': 'src/options/main.js',
       'styles/sidepanel/sidepanel': 'src/styles/sidepanel/sidepanel.css',
       'styles/options/options': 'src/styles/options/options.css',
-      'styles/content/aiPopup': 'src/styles/content/aiPopup.css',
     },
     outdir: 'build',
     bundle: true,

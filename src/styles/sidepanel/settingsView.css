@@ -108,13 +108,15 @@
 /* ─── Inputs ────────────────────────────────────────── */
 #settingsView input[type="text"],
 #settingsView input[type="password"],
+#settingsView input[type="url"],
 #settingsView select {
+  min-height: 44px;
   width: 100%;
   padding: var(--sp-2) 10px;
   margin-top: 6px;
   background: var(--surface-raised);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   color: var(--text-primary);
   font-size: 13px;
   font-family: var(--font-base);
@@ -123,6 +125,7 @@
 
 #settingsView input[type="text"]:focus,
 #settingsView input[type="password"]:focus,
+#settingsView input[type="url"]:focus,
 #settingsView select:focus {
   outline: none;
   border-color: var(--focus-ring);
@@ -148,6 +151,8 @@
   transform: translateY(-50%);
   margin-top: 3px;
   transition: color var(--transition-fast);
+  min-width: 44px;
+  min-height: 44px;
 }
 
 #settingsView .toggle-password:hover { color: var(--text-primary); }
@@ -158,12 +163,13 @@
   color: var(--color-primary-dark);
   border: 1px solid var(--color-primary-border);
   padding: 6px var(--sp-3);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   cursor: pointer;
   font-size: 12px;
   font-weight: 600;
   margin-top: var(--sp-2);
   width: 100%;
+  min-height: 44px;
   transition: background var(--transition-fast), transform var(--transition-fast);
 }
 
@@ -222,7 +228,7 @@
 /* ─── Collapsible Group (details/summary) ──────────── */
 .collapsible-group {
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   margin-bottom: var(--sp-3);
   background: var(--surface-raised);
 }

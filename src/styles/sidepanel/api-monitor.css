@@ -1,12 +1,8 @@
-.api-monitor { background: var(--color-success-muted); border: 1px solid var(--color-success-border); border-radius: 8px; padding: 8px 12px; margin-top: 8px; font-size: 12px; display: none; }
-.api-monitor.show { display: block; animation: fadeInUp .3s ease-out; }
-.api-status { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
-.api-label { color: var(--text-secondary); font-weight: 500; }
-.api-name { color: var(--color-success); font-weight: 600; font-family: monospace; }
-.api-name.google { color: var(--color-info); }
-.api-name.azure { color: var(--color-primary-dark); }
-.api-name.free { color: var(--color-warning); }
-.api-details-text { color: var(--text-secondary); font-size: 10px; font-family: monospace; }
-@keyframes fadeInUp { from { opacity: 0; transform: translateY(10px);} to { opacity: 1; transform: translateY(0);} }
-
-
+.api-monitor { margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--border-subtle); font-size: 12px; }
+.api-monitor summary { cursor: pointer; color: var(--text-secondary); min-height: 44px; display: flex; align-items: center; }
+.api-status { display: flex; align-items: center; gap: var(--sp-2); }
+.api-label { color: var(--text-secondary); }
+.api-name { color: var(--color-success); font-weight: 700; }
+.api-details { margin: var(--sp-2) 0; }
+.api-details-text { color: var(--text-secondary); overflow-wrap: anywhere; }
+.api-log-list { margin: var(--sp-2) 0; padding-left: 22px; color: var(--text-secondary); line-height: 1.6; }

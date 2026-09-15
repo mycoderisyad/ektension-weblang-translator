@@ -82,10 +82,27 @@ function apiKeysSection() {
         <div class="collapsible-content">
           ${apiProviderInput('googleKey', 'Google Translate API Key', 'https://console.cloud.google.com/apis/credentials', 'testGoogleBtn', 'Test Google API')}
           ${apiProviderInput('azureKey', 'Azure Translator API Key', 'https://portal.azure.com/', 'testAzureBtn', 'Test Azure API')}
+          <label for="azureRegion">Azure resource region</label>
+          <input type="text" id="azureRegion" placeholder="southeastasia" autocomplete="off" />
+
+          <label class="switch-control switch-card switch-card--compact">
+            <input type="checkbox" id="libreEnabled" />
+            <span class="switch-control__body"><strong>Enable LibreTranslate</strong><small>Opt in with an endpoint you trust. Host access is requested only when you test it.</small></span>
+            <span class="switch-control__ui" aria-hidden="true"><span class="switch-control__track"><span class="switch-control__thumb"></span></span></span>
+          </label>
+          <label for="libreEndpoint">LibreTranslate endpoint</label>
+          <input type="url" id="libreEndpoint" placeholder="https://libretranslate.example" />
+          <label for="libreKey">LibreTranslate API key (optional)</label>
+          <div class="input-with-toggle">
+            <input type="password" id="libreKey" placeholder="API Key (optional)" />
+            <button type="button" class="toggle-password" data-target="libreKey" aria-label="Show or hide LibreTranslate API key">Show</button>
+          </div>
+          <button type="button" class="test-btn" id="testLibreBtn">Test LibreTranslate</button>
           <label>Translation Provider Priority
             <select id="provider">
               <option value="google">Google Translate</option>
               <option value="azure">Azure Translator</option>
+              <option value="libre">LibreTranslate</option>
             </select>
           </label>
         </div>
@@ -98,6 +115,7 @@ function apiKeysSection() {
           <option value="openrouter">OpenRouter</option>
         </select>
       </label>
+      <button type="button" class="test-btn" id="testAiBtn">Test AI connection</button>
 
       <details class="collapsible-group">
         <summary>Gemini</summary>
@@ -307,7 +325,7 @@ export function renderSettingsView(container) {
         ${defaultLanguagesSection()}
         ${homePanelSection()}
         <button type="submit" class="btn-primary" style="width:100%; margin-top:10px;">Save Settings</button>
-        <div id="savedMsg"></div>
+        <div id="savedMsg" role="status" aria-live="polite"></div>
       </form>
       <hr />
       ${tipsSection()}

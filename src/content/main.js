@@ -1,10 +1,10 @@
 import { UI } from './ui.js';
 import { TranslationEngine } from './translationEngine.js';
 import { initQuickTranslate, disableQuickTranslate } from './quickTranslate.js';
-import { AIPopup } from './aiPopup.js';
 import { TTS } from './tts.js';
 import { Tooltip } from './tooltip.js';
 import { createTranslationLifecycle } from './translationLifecycle.js';
+import { getAnalysisContext } from './contentExtractor.js';
 
 const __g = typeof window !== 'undefined' ? window : globalThis;
 
@@ -73,6 +73,16 @@ if (!__g.__WEBLANG_CS_INIT) {
       return;
     }
 
+    if (msg.type === 'GET_ANALYSIS_CONTEXT') {
+      const context = getAnalysisContext(msg.kind || 'page');
+      sendResponse({
+        success: Boolean(context.text),
+        context,
+        error: context.text ? '' : (context.kind === 'selection' ? 'No text selected' : 'No readable page content found'),
+      });
+      return;
+    }
+
     if (msg.type === 'GET_TRANSLATION_STATS') {
       const data = TranslationEngine.getTranslationData();
       sendResponse({
@@ -86,11 +96,6 @@ if (!__g.__WEBLANG_CS_INIT) {
         },
       });
       return;
-    }
-
-    if (msg.type === 'SHOW_AI_POPUP') {
-      handleShowAiPopup(msg, sendResponse);
-      return true;
     }
 
     if (msg.type === 'RESTORE_ORIGINAL') {
@@ -140,21 +145,38 @@ async function handleTranslatePage(msg, sendResponse) {
   try {
     await notifyBackground('PAGE_TRANSLATION_STARTED', startedPayload);
 
+    let lastProgressSentAt = 0;
+    let activeNotified = false;
+    const onProgress = (current, total, message) => {
+      if (!activeNotified && current > 0) {
+        activeNotified = true;
+        notifyBackground('PAGE_TRANSLATION_ACTIVE', translationLifecycle.buildTranslationPayload(startedPayload));
+      }
+      const now = Date.now();
+      if (now - lastProgressSentAt < 180 && current < total) return;
+      lastProgressSentAt = now;
+      notifyBackground('PAGE_TRANSLATION_PROGRESS', {
+        ...startedPayload,
+        current,
+        total,
+        message,
+      });
+    };
+
     let result;
     if (msg.mode === 'paragraph') {
-      result = await TranslationEngine.translateParagraphMode(msg.sourceLang || 'auto', msg.targetLang || 'id');
+      result = await TranslationEngine.translateParagraphMode(msg.sourceLang || 'auto', msg.targetLang || 'id', onProgress);
     } else if (msg.mode === 'fullpage') {
-      result = await TranslationEngine.translateFullPageMode(msg.sourceLang || 'auto', msg.targetLang || 'id');
+      result = await TranslationEngine.translateFullPageMode(msg.sourceLang || 'auto', msg.targetLang || 'id', onProgress);
     } else {
       result = { success: false, error: 'Invalid translation mode' };
     }
 
     if (result?.success) {
       if (result.keepAlive) {
-        if (msg.mode === 'fullpage') {
+        if (msg.mode === 'fullpage' && !activeNotified) {
+          activeNotified = true;
           await notifyBackground('PAGE_TRANSLATION_ACTIVE', translationLifecycle.buildTranslationPayload(startedPayload));
-        } else {
-          translationLifecycle.startCompletionMonitor(startedPayload);
         }
       } else {
         await notifyBackground('PAGE_TRANSLATION_FINISHED', {
@@ -255,29 +277,6 @@ function handleSetQuickTranslate(msg, sendResponse) {
     });
   } catch {
     sendResponse({ success: false });
-  }
-}
-
-async function handleShowAiPopup(msg, sendResponse) {
-  try {
-    if (!__g.__WEBLANG_AI_CSS_READY) {
-      const result = await new Promise((resolve) => {
-        chrome.runtime.sendMessage(
-          { type: 'INJECT_CONTENT_CSS', file: 'styles/content/aiPopup.css' },
-          (response) => {
-            if (chrome.runtime.lastError) { resolve({ success: false }); return; }
-            resolve(response || { success: false });
-          }
-        );
-      });
-      if (result.success) __g.__WEBLANG_AI_CSS_READY = true;
-    }
-
-    const aiPopup = new AIPopup();
-    await aiPopup.show(msg.result, msg.aiType, msg.targetLang);
-    sendResponse({ success: true });
-  } catch (e) {
-    sendResponse({ success: false, error: e.message });
   }
 }
 

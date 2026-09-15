@@ -21,15 +21,19 @@ export const UniversalTranslator = (() => {
   }
 
   function withTimeout(promise, providerName, timeoutMs = PROVIDER_TIMEOUT_MS) {
-    return Promise.race([
-      promise,
-      new Promise((_, reject) => {
-        setTimeout(() => reject(new Error(`${providerName} request timed out after ${timeoutMs}ms`)), timeoutMs);
-      })
-    ]);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error(`${providerName} request timed out after ${timeoutMs}ms`)),
+        timeoutMs
+      );
+      Promise.resolve(promise).then(
+        (value) => { clearTimeout(timer); resolve(value); },
+        (error) => { clearTimeout(timer); reject(error); }
+      );
+    });
   }
 
-  async function translate({ text, from = 'auto', to = 'id', provider, apiKeys, useFreeMode }) {
+  async function translate({ text, from = 'auto', to = 'id', provider, apiKeys, useFreeMode, strictProvider = false }) {
     if (!text || text.length < 2 || /^\s*$/.test(text) || /^\d+$/.test(text)) {
       return { text, detectedLang: from, usedService: 'NONE' };
     }
@@ -37,7 +41,7 @@ export const UniversalTranslator = (() => {
       return { text, detectedLang: from, usedService: 'SAME_LANG' };
     }
 
-    const aiEngineSelected = apiKeys?.translationEngine === 'ai';
+    const aiEngineSelected = !strictProvider && apiKeys?.translationEngine === 'ai';
 
     if (aiEngineSelected && !hasAiProviderKey(apiKeys)) {
       return {
@@ -66,29 +70,37 @@ export const UniversalTranslator = (() => {
     }
 
     let apis = [];
-    if (useFreeMode) {
+    if (strictProvider) {
+      if (provider === 'google' && apiKeys.googleKey) apis.push({ name: 'googlePaid', func: TranslateProvider.googlePaid, key: apiKeys.googleKey });
+      if (provider === 'azure' && apiKeys.azureKey) apis.push({ name: 'azure', func: TranslateProvider.azure, key: apiKeys.azureKey, region: apiKeys.azureRegion });
+      if (provider === 'libre' && apiKeys.libreEndpoint) apis.push({ name: 'libre', func: TranslateProvider.libre, endpoint: apiKeys.libreEndpoint, key: apiKeys.libreKey });
+    } else if (useFreeMode) {
       apis = [
         { name: 'googleFree', func: TranslateProvider.googleFree },
         { name: 'myMemory', func: TranslateProvider.myMemory },
-        { name: 'libre', func: TranslateProvider.libre },
       ];
     } else {
       if (provider === 'google' && apiKeys.googleKey) apis.push({ name: 'googlePaid', func: TranslateProvider.googlePaid, key: apiKeys.googleKey });
-      if (provider === 'azure' && apiKeys.azureKey) apis.push({ name: 'azure', func: TranslateProvider.azure, key: apiKeys.azureKey });
-      if (apis.length === 0) {
-        if (apiKeys.googleKey) apis.push({ name: 'googlePaid', func: TranslateProvider.googlePaid, key: apiKeys.googleKey });
-        if (apiKeys.azureKey) apis.push({ name: 'azure', func: TranslateProvider.azure, key: apiKeys.azureKey });
+      if (provider === 'azure' && apiKeys.azureKey) apis.push({ name: 'azure', func: TranslateProvider.azure, key: apiKeys.azureKey, region: apiKeys.azureRegion });
+      if (provider === 'libre' && apiKeys.libreEnabled && apiKeys.libreEndpoint) apis.push({ name: 'libre', func: TranslateProvider.libre, endpoint: apiKeys.libreEndpoint, key: apiKeys.libreKey });
+      if (provider === 'libre') {
+        if (!apis.length) return { text: null, detectedLang: from, usedService: 'LIBRE_NOT_CONFIGURED' };
+      } else {
+        if (apis.length === 0) {
+          if (apiKeys.googleKey) apis.push({ name: 'googlePaid', func: TranslateProvider.googlePaid, key: apiKeys.googleKey });
+          if (apiKeys.azureKey) apis.push({ name: 'azure', func: TranslateProvider.azure, key: apiKeys.azureKey, region: apiKeys.azureRegion });
+        }
+        apis.push({ name: 'googleFree', func: TranslateProvider.googleFree });
+        apis.push({ name: 'myMemory', func: TranslateProvider.myMemory });
       }
-      apis.push({ name: 'googleFree', func: TranslateProvider.googleFree });
-      apis.push({ name: 'myMemory', func: TranslateProvider.myMemory });
-      apis.push({ name: 'libre', func: TranslateProvider.libre });
     }
 
     for (let api of apis) {
       try {
-        const providerPromise = api.key
-          ? api.func(text, from, to, api.key)
-          : api.func(text, from, to);
+        let providerPromise;
+        if (api.name === 'azure') providerPromise = api.func(text, from, to, api.key, api.region);
+        else if (api.name === 'libre') providerPromise = api.func(text, from, to, api.endpoint, api.key);
+        else providerPromise = api.key ? api.func(text, from, to, api.key) : api.func(text, from, to);
         const result = await withTimeout(providerPromise, api.name);
         if (result && typeof result === 'object' && result.text && result.text !== text && result.text.length > 0) {
           return result;
@@ -125,7 +137,7 @@ export const UniversalTranslator = (() => {
     }
 
     // Try batch API first (Google free batch)
-    if (useFreeMode || !apiKeys?.googleKey) {
+    if (provider !== 'libre' && (useFreeMode || !apiKeys?.googleKey)) {
       try {
         const batchResult = await withTimeout(
           TranslateProvider.googleFreeBatch(texts, from, to),
@@ -156,16 +168,11 @@ export const UniversalTranslator = (() => {
       const translatedJoined = joinedResult?.text;
       if (translatedJoined && translatedJoined !== joined) {
         const split = translatedJoined.split(batchSeparator);
+        // Only an exact segment count can be mapped back to the inputs. A
+        // partial slice would shift every later translation onto the wrong
+        // text, so anything else falls through to one request per text.
         if (split.length === texts.length) {
           return split;
-        }
-
-        if (split.length > 0) {
-          const result = split.slice(0, texts.length);
-          while (result.length < texts.length) {
-            result.push(null);
-          }
-          return result;
         }
       }
     } catch {
@@ -177,7 +184,10 @@ export const UniversalTranslator = (() => {
     for (const text of texts) {
       try {
         const result = await translate({ text, from, to, provider, apiKeys, useFreeMode });
-        results.push(result?.text || null);
+        // `translate` echoes the input back when every provider failed; that is
+        // a miss, not a translation.
+        const failed = !result?.text || result.usedService === 'FAILED';
+        results.push(failed ? null : result.text);
       } catch {
         results.push(null);
       }

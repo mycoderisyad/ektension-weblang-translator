@@ -1,5 +1,4 @@
 import { TextSelector } from './textSelector.js';
-import { UI } from './ui.js';
 import { Tooltip } from './tooltip.js';
 import {
   translateBatchWithRetry,
@@ -13,7 +12,6 @@ import {
   applySharedTranslation,
 } from './translationEngine/cache.js';
 import {
-  PARAGRAPH_SETTLE_MS,
   createFullPageSession,
   createParagraphSession,
   clearSessionTimer,
@@ -27,8 +25,10 @@ export const TranslationEngine = (() => {
   const FULLPAGE_BATCH_NODE_LIMIT = 50;
   const FULLPAGE_MUTATION_DEBOUNCE_MS = 180;
   const PARAGRAPH_SCAN_DEBOUNCE_MS = 160;
-  const PARAGRAPH_MUTATION_ATTRIBUTES = ['class', 'style', 'hidden', 'open', 'aria-expanded'];
   const PARAGRAPH_ID_ATTR = 'data-weblang-paragraph-id';
+  // A paragraph is only given up on after this many failed passes, so a single
+  // transient provider/network error does not permanently skip it.
+  const PARAGRAPH_MAX_ATTEMPTS = 3;
   const AI_BATCH_CHAR_LIMIT = 6000;
   const AI_BATCH_ITEM_LIMIT = 18;
 
@@ -124,6 +124,7 @@ export const TranslationEngine = (() => {
 
     clearParagraphTimers(session);
     session.observer?.disconnect();
+    session.intersectionObserver?.disconnect();
     if (session.scrollHandler) {
       window.removeEventListener('scroll', session.scrollHandler);
     }
@@ -210,38 +211,22 @@ export const TranslationEngine = (() => {
     return nextId;
   }
 
-  function getParagraphTranslationElement(element) {
-    if (!(element instanceof Element)) {
-      return null;
-    }
-
-    const paragraphId = element.getAttribute(PARAGRAPH_ID_ATTR);
-    if (paragraphId) {
-      const linked = document.querySelector(
-        `.weblang-translation[data-weblang-paragraph-id="${paragraphId}"]`
-      );
-      if (linked) {
-        return linked;
-      }
-    }
-
-    if (element.nextElementSibling?.classList?.contains('weblang-translation')) {
-      return element.nextElementSibling;
-    }
-
-    return null;
+  function isNearViewport(element) {
+    const rect = element.getBoundingClientRect();
+    return rect.bottom >= -200 && rect.top <= window.innerHeight + 320;
   }
 
   function collectPendingParagraphs(session) {
+    // getVisibleParagraphs already excludes fully translated blocks, so the
+    // `data-weblang-processed` marker is not consulted here: a block that got
+    // new text after its first pass must stay eligible.
     return TextSelector.getVisibleParagraphs().filter((element) => {
       const paragraphId = ensureParagraphId(session, element);
-      const existingTranslation = getParagraphTranslationElement(element);
       return (
-        !element.hasAttribute('data-weblang-processed') &&
         !element.hasAttribute('data-weblang-processing') &&
         !session.processingElements.has(element) &&
         !session.failedParagraphIds.has(paragraphId) &&
-        !existingTranslation
+        isNearViewport(element)
       );
     });
   }
@@ -256,17 +241,22 @@ export const TranslationEngine = (() => {
       return;
     }
 
-    session.failedParagraphIds.add(paragraphId);
+    const attempts = (session.paragraphAttempts.get(paragraphId) || 0) + 1;
+    session.paragraphAttempts.set(paragraphId, attempts);
+
+    if (attempts >= PARAGRAPH_MAX_ATTEMPTS) {
+      session.failedParagraphIds.add(paragraphId);
+    }
   }
 
-  function markParagraphHandledWithoutInjection(session, element, originalText) {
-    if (!session || !(element instanceof Element)) {
-      return false;
+  function markParagraphSucceeded(session, element) {
+    const paragraphId = ensureParagraphId(session, element);
+    if (!paragraphId) {
+      return;
     }
 
-    TextSelector.markAsProcessed(element, originalText);
-    session.failedParagraphIds.delete(ensureParagraphId(session, element));
-    return true;
+    session.failedParagraphIds.delete(paragraphId);
+    session.paragraphAttempts.delete(paragraphId);
   }
 
   function isQueueEligible(session, node) {
@@ -781,6 +771,7 @@ export const TranslationEngine = (() => {
 
     applyingTranslation = true;
     node.textContent = `${leadingSpaces}${translation}${trailingSpaces}`;
+    TextSelector.markNodeTranslated(node);
 
     const parent = node.parentElement;
     if (parent) {
@@ -807,191 +798,46 @@ export const TranslationEngine = (() => {
     return true;
   }
 
-  async function injectParagraphTranslation(session, element, translation, originalText) {
-    if (!(element instanceof Element) || !translation?.trim()) {
-      return false;
-    }
-
-    // If a translation div already exists for this element, skip — do not inject twice.
-    const existingTranslation = getParagraphTranslationElement(element);
-    if (existingTranslation) {
-      // Update text if different, but never create a second div.
-      if (existingTranslation.textContent?.trim() !== translation.trim()) {
-        existingTranslation.textContent = translation;
-      }
-      return false;
-    }
-
-    if (element.hasAttribute('data-weblang-processed')) {
-      return false;
-    }
-
-    const paragraphId = ensureParagraphId(session, element);
-    applyingTranslation = true;
-    try {
-      await UI.injectTranslation(element, translation, 'after', { paragraphId });
-      TextSelector.markAsProcessed(element, originalText);
-      session.failedParagraphIds.delete(paragraphId);
-      translationData.originalTexts.push(originalText);
-      translationData.translatedTexts.push(translation);
-      return true;
-    } finally {
-      applyingTranslation = false;
-    }
-  }
-
   async function translateParagraphElements(paragraphs, sourceLang, targetLang, session) {
-    if (!paragraphs.length) {
-      return 0;
+    if (!paragraphs.length) return 0;
+    const jobs = [];
+    const nodesByParagraph = new Map();
+
+    for (const paragraph of paragraphs) {
+      const nodes = [];
+      const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          return TextSelector.isTranslatableNode(node)
+            ? NodeFilter.FILTER_ACCEPT
+            : NodeFilter.FILTER_REJECT;
+        },
+      });
+      let node = walker.nextNode();
+      while (node) {
+        TextSelector.importNode(node);
+        nodes.push(node);
+        jobs.push(node);
+        node = walker.nextNode();
+      }
+      nodesByParagraph.set(paragraph, nodes);
     }
 
-    let translated = translationData.progress.current;
-    const paraTexts = paragraphs.map((paragraph) => paragraph.textContent?.trim() || '');
-    const uncachedTexts = [];
-    const uncachedGroups = new Map();
-    const cachedResults = new Array(paraTexts.length).fill(null);
+    updateProgress(translationData.progress.current, Math.max(translationData.progress.total, translationData.progress.current + jobs.length), 'Translating visible content...');
+    await translateNodeBatch(jobs, sourceLang, targetLang, session);
 
-    for (let i = 0; i < paraTexts.length; i++) {
-      const text = paraTexts[i];
-      if (!text) {
-        continue;
-      }
-
-      const cached = getCached(text, sourceLang, targetLang);
-      if (cached) {
-        cachedResults[i] = cached;
-        continue;
-      }
-
-      if (!uncachedGroups.has(text)) {
-        uncachedGroups.set(text, []);
-        uncachedTexts.push(text);
-      }
-      uncachedGroups.get(text).push(i);
-    }
-
-    for (let i = 0; i < paraTexts.length; i++) {
-      if (shouldStop) {
-        break;
-      }
-
-      if (!cachedResults[i]) {
-        continue;
-      }
-
-      const applied = await injectParagraphTranslation(session, paragraphs[i], cachedResults[i], paraTexts[i]);
-      if (!applied) {
-        continue;
-      }
-
-      translated++;
-    }
-
-    if (translated > translationData.progress.current) {
-      reportParagraphProgress(
-        session,
-        translated,
-        `Applied ${translated - translationData.progress.current} cached translations`
-      );
-    }
-
-    if (uncachedTexts.length > 0) {
-      const batches = await buildTextBatches(uncachedTexts);
-
-      for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
-        if (shouldStop) {
-          break;
-        }
-
-        const batch = batches[batchIndex];
-        await yieldToMainThread();
-        reportParagraphProgress(
-          session,
-          translated,
-          `Translating visible paragraph batch ${batchIndex + 1}/${batches.length}...`
-        );
-
-        const translations = await translateBatchWithRetry(
-          batch,
-          sourceLang,
-          targetLang,
-          3,
-          () => shouldStop
-        );
-        if (shouldStop) {
-          break;
-        }
-        let results = translations;
-
-        const hasAnyResult = translations && translations.some((t) => t !== null && t !== undefined);
-        if (!hasAnyResult) {
-          const aiSelected = await isAiEngineSelected();
-          if (aiSelected) {
-            results = Array(batch.length).fill(null);
-          } else {
-            results = [];
-            for (const text of batch) {
-              if (shouldStop) {
-                break;
-              }
-              results.push(await translateSingle(text, sourceLang, targetLang));
-            }
-          }
-        }
-
-        if (shouldStop) {
-          break;
-        }
-
-        setCacheBatch(batch, results, sourceLang, targetLang);
-
-        for (let i = 0; i < batch.length; i++) {
-          const translation = results[i];
-          const indices = uncachedGroups.get(batch[i]) || [];
-
-          if (!translation) {
-            for (const globalIndex of indices) {
-              markParagraphFailed(session, paragraphs[globalIndex]);
-            }
-            continue;
-          }
-
-          if (translation === batch[i]) {
-            for (const globalIndex of indices) {
-              const handled = markParagraphHandledWithoutInjection(
-                session,
-                paragraphs[globalIndex],
-                batch[i]
-              );
-              if (handled) {
-                translated++;
-              }
-            }
-            continue;
-          }
-
-          for (const globalIndex of indices) {
-            const applied = await injectParagraphTranslation(
-              session,
-              paragraphs[globalIndex],
-              translation,
-              batch[i]
-            );
-            if (applied) {
-              translated++;
-            }
-          }
-        }
-
-        reportParagraphProgress(
-          session,
-          translated,
-          `Translated ${translated}/${translationData.progress.total} paragraphs`
-        );
+    let handled = 0;
+    for (const [paragraph, nodes] of nodesByParagraph) {
+      const translated = nodes.some((node) => session.translatedNodes.has(node));
+      if (translated) {
+        paragraph.setAttribute('data-weblang-processed', 'true');
+        paragraph.setAttribute('data-weblang-highlight', 'true');
+        markParagraphSucceeded(session, paragraph);
+        handled++;
+      } else {
+        markParagraphFailed(session, paragraph);
       }
     }
-
-    return translated;
+    return handled;
   }
 
   function queueParagraphScan(session, message = 'Scanning visible paragraphs...') {
@@ -1010,40 +856,7 @@ export const TranslationEngine = (() => {
   }
 
   function armParagraphSettleTimer(session) {
-    if (!session || session !== paragraphSession || shouldStop) {
-      return;
-    }
-
-    clearSessionTimer(session.settleTimer);
-    session.settleTimer = setTimeout(() => {
-      if (
-        session !== paragraphSession ||
-        shouldStop ||
-        session.scanInFlight ||
-        session.scanQueued
-      ) {
-        // Re-arm the timer if there's still work in progress
-        if (session.scanInFlight || session.scanQueued) {
-          armParagraphSettleTimer(session);
-        }
-        return;
-      }
-
-      // Check if there are elements still being processed
-      if (session.processingElements && session.processingElements.size > 0) {
-        armParagraphSettleTimer(session);
-        return;
-      }
-
-      const pending = collectPendingParagraphs(session);
-      if (pending.length > 0) {
-        queueParagraphScan(session, 'Translating updated content...');
-        return;
-      }
-
-      cleanupParagraphSession(session);
-      resetTranslationState();
-    }, PARAGRAPH_SETTLE_MS);
+    // Paragraph sessions remain event-driven until the user stops or restores them.
   }
 
   async function runParagraphScan(session, message = 'Scanning visible paragraphs...') {
@@ -1106,79 +919,50 @@ export const TranslationEngine = (() => {
   }
 
   function startParagraphObserver(session) {
-    function hasRelevantParagraphTarget(target) {
-      if (!(target instanceof Element)) {
-        return false;
+    session.intersectionObserver = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        queueParagraphScan(session, 'Translating visible paragraphs...');
       }
+    }, { rootMargin: '200px 0px 320px', threshold: 0.01 });
 
-      if (
-        target.closest('.weblang-translation') ||
-        target.closest('[data-weblang-processed]')
-      ) {
-        return false;
-      }
+    const observeParagraphs = (root) => {
+      const paragraphs = TextSelector.getVisibleParagraphs(root);
+      registerParagraphElements(session, paragraphs);
+      paragraphs.forEach((paragraph) => session.intersectionObserver.observe(paragraph));
+      return paragraphs.length;
+    };
 
-      if (!TextSelector.isElementVisible(target)) {
-        return false;
-      }
-
-      if (TextSelector.isTranslatableText(target.textContent || '')) {
-        return true;
-      }
-
-      return TextSelector.getVisibleParagraphs(target).length > 0;
-    }
+    observeParagraphs(document.body);
 
     session.observer = new MutationObserver((mutations) => {
       if (!paragraphSession || paragraphSession !== session || shouldStop || applyingTranslation) {
         return;
       }
 
-      const hasRelevantMutation = mutations.some((mutation) => {
-        if (mutation.type === 'attributes') {
-          return hasRelevantParagraphTarget(mutation.target);
-        }
-
-        return Array.from(mutation.addedNodes).some((node) => {
-          if (node instanceof Text) {
-            return hasRelevantParagraphTarget(node.parentElement);
+      let added = 0;
+      for (const mutation of mutations) {
+        for (const node of mutation.addedNodes) {
+          const root = node instanceof Element ? node : node.parentElement;
+          if (!root) {
+            continue;
           }
 
-          return hasRelevantParagraphTarget(node);
-        });
-      });
-
-      if (hasRelevantMutation) {
-        queueParagraphScan(session, 'Translating updated content...');
+          // Start from the nearest processed ancestor (if any) so text injected
+          // into an already translated block is still rediscovered. Paragraph
+          // eligibility is decided by getVisibleParagraphs, not by the marker.
+          const scanRoot = root.closest?.('[data-weblang-processed]') || root;
+          added += observeParagraphs(scanRoot);
+        }
+      }
+      if (added > 0) {
+        queueParagraphScan(session, 'Translating newly added content...');
       }
     });
 
     session.observer.observe(document.body, {
       subtree: true,
       childList: true,
-      attributes: true,
-      attributeFilter: PARAGRAPH_MUTATION_ATTRIBUTES,
     });
-
-    session.scrollHandler = () => {
-      if (!paragraphSession || paragraphSession !== session || shouldStop) {
-        return;
-      }
-
-      queueParagraphScan(session, 'Scanning newly visible paragraphs...');
-    };
-
-    session.resizeHandler = () => {
-      if (!paragraphSession || paragraphSession !== session || shouldStop) {
-        return;
-      }
-
-      queueParagraphScan(session, 'Scanning newly visible paragraphs...');
-    };
-
-    window.addEventListener('scroll', session.scrollHandler, { passive: true });
-    window.addEventListener('resize', session.resizeHandler);
-    armParagraphSettleTimer(session);
   }
 
   async function translateFullPageMode(sourceLang, targetLang, onProgress) {
@@ -1341,6 +1125,10 @@ export const TranslationEngine = (() => {
     };
     updateProgress(0, 0, 'Preparing paragraph translation...');
 
+    if (await getTooltipSetting()) {
+      Tooltip.enable();
+    }
+
     registerParagraphElements(paragraphSession, initialParagraphs);
     startParagraphObserver(paragraphSession);
     queueParagraphScan(paragraphSession, 'Translating visible paragraphs...');
@@ -1398,14 +1186,21 @@ export const TranslationEngine = (() => {
     });
 
     document.querySelectorAll('[data-weblang-processed], [data-weblang-processing]').forEach((element) => {
-      const original = element.getAttribute('data-weblang-original');
-      if (original && !TextSelector.nodesAll.has(element)) {
-        element.textContent = original;
-      }
       element.removeAttribute('data-weblang-processed');
       element.removeAttribute('data-weblang-processing');
       element.removeAttribute('data-weblang-original');
       element.removeAttribute('data-weblang-tooltip');
+      element.removeAttribute(PARAGRAPH_ID_ATTR);
+      element.removeAttribute('data-weblang-highlight');
+    });
+
+    document.querySelectorAll('[data-weblang-highlight]').forEach((element) => {
+      element.removeAttribute('data-weblang-highlight');
+    });
+
+    // Paragraph ids are stamped on every discovered block, including ones that
+    // were never translated, so they need a sweep of their own.
+    document.querySelectorAll(`[${PARAGRAPH_ID_ATTR}]`).forEach((element) => {
       element.removeAttribute(PARAGRAPH_ID_ATTR);
     });
 

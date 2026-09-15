@@ -10,6 +10,7 @@ import { initThemeController } from '../common/themeController.js';
 import { renderHeader } from './views/headerView.js';
 import { renderMainView } from './views/mainView.js';
 import { renderSettingsView } from './views/settingsView.js';
+import { localizeDocument } from '../common/i18n.js';
 
 function setStatus(text) {
   const element = document.getElementById('status');
@@ -48,6 +49,7 @@ async function initSidePanel() {
   renderHeader(document.getElementById('appHeader'));
   renderMainView(document.getElementById('mainView'));
   renderSettingsView(document.getElementById('settingsView'));
+  localizeDocument();
 
   initThemeController();
 

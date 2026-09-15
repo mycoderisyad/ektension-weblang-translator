@@ -1,8 +1,42 @@
 export const TranslateProvider = (() => {
+  const AZURE_LANGUAGE_ALIASES = { tl: 'fil', zh: 'zh-Hans', 'zh-TW': 'zh-Hant' };
+
+  function mapLanguageCode(provider, code) {
+    if (code === 'auto') return 'auto';
+    if (provider === 'azure') return AZURE_LANGUAGE_ALIASES[code] || code;
+    if (provider === 'google' && code === 'zh-TW') return 'zh-TW';
+    return code;
+  }
+
+  function splitUtf8(text, maxBytes = 450) {
+    const encoder = new TextEncoder();
+    const chunks = [];
+    let remaining = String(text || '').trim();
+    while (remaining) {
+      if (encoder.encode(remaining).length <= maxBytes) {
+        chunks.push(remaining);
+        break;
+      }
+      let low = 1;
+      let high = remaining.length;
+      while (low < high) {
+        const mid = Math.ceil((low + high) / 2);
+        if (encoder.encode(remaining.slice(0, mid)).length <= maxBytes) low = mid;
+        else high = mid - 1;
+      }
+      const sample = remaining.slice(0, low);
+      const boundary = Math.max(sample.lastIndexOf('. '), sample.lastIndexOf('! '), sample.lastIndexOf('? '), sample.lastIndexOf(' '));
+      const cut = boundary > Math.floor(low * 0.6) ? boundary + 1 : low;
+      chunks.push(remaining.slice(0, cut).trim());
+      remaining = remaining.slice(cut).trim();
+    }
+    return chunks;
+  }
+
   async function googlePaid(text, from, to, key) {
     try {
-      const body = { q: text, target: to, format: 'text' };
-      if (from !== 'auto') body.source = from;
+      const body = { q: text, target: mapLanguageCode('google', to), format: 'text' };
+      if (from !== 'auto') body.source = mapLanguageCode('google', from);
       const res = await fetch(`https://translation.googleapis.com/language/translate/v2?key=${key}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -112,8 +146,8 @@ export const TranslateProvider = (() => {
 
   async function azure(text, from, to, key, region = 'southeastasia') {
     try {
-      let query = `https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&to=${to}`;
-      if (from !== 'auto') query += `&from=${from}`;
+      let query = `https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&to=${encodeURIComponent(mapLanguageCode('azure', to))}`;
+      if (from !== 'auto') query += `&from=${encodeURIComponent(mapLanguageCode('azure', from))}`;
       const res = await fetch(query, {
         method: 'POST',
         headers: {
@@ -133,31 +167,40 @@ export const TranslateProvider = (() => {
   async function myMemory(text, from, to) {
     try {
       if (from === 'auto') return null;
-      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${`${from}|${to}`}`;
-      const res = await fetch(url, { method: 'GET' });
-      if (!res.ok) return null;
-      const data = await res.json();
-      if (data.responseStatus && Number(data.responseStatus) !== 200) return null;
-      const translation = data.responseData?.translatedText;
-      const isApiErrorText = typeof translation === 'string' && /INVALID SOURCE LANGUAGE|EXAMPLE: LANGPAIR/i.test(translation);
-      if (isApiErrorText) return null;
-      const detectedLang = data.responseData.match?.lang || from;
-      if (translation && translation !== text && translation.length > 0) {
-        return { text: translation, detectedLang, usedService: 'MYMEMORY' };
+      const translations = [];
+      for (const chunk of splitUtf8(text)) {
+        const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk)}&langpair=${`${from}|${to}`}`;
+        const res = await fetch(url, { method: 'GET' });
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (data.responseStatus && Number(data.responseStatus) !== 200) return null;
+        const translation = data.responseData?.translatedText;
+        if (!translation || /INVALID SOURCE LANGUAGE|EXAMPLE: LANGPAIR/i.test(translation)) return null;
+        translations.push(translation);
       }
-      return null;
+      const translatedText = translations.join(' ').trim();
+      return translatedText && translatedText !== text
+        ? { text: translatedText, detectedLang: from, usedService: 'MYMEMORY' }
+        : null;
     } catch {
       return null;
     }
   }
 
-  async function libre(text, from, to) {
+  async function libre(text, from, to, endpoint, key = '') {
     try {
-      const res = await fetch('https://libretranslate.de/translate', {
+      const baseUrl = String(endpoint || '').replace(/\/+$/, '');
+      if (!baseUrl) return null;
+      const url = new URL(baseUrl);
+      if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) return null;
+      const body = { q: text, source: from === 'auto' ? 'auto' : from, target: to, format: 'text' };
+      if (key) body.api_key = key;
+      const res = await fetch(`${baseUrl}/translate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ q: text, source: from === 'auto' ? 'auto' : from, target: to, format: 'text' }),
+        body: JSON.stringify(body),
       });
+      if (!res.ok) return null;
       const data = await res.json();
       if (data && data.translatedText) return { text: data.translatedText, detectedLang: from, usedService: 'LIBRE' };
       return null;
@@ -166,7 +209,30 @@ export const TranslateProvider = (() => {
     }
   }
 
-  return { googlePaid, googleFree, googleFreeBatch, azure, myMemory, libre };
+  async function getAzureLanguages(etag = '') {
+    const res = await fetch('https://api.cognitive.microsofttranslator.com/languages?api-version=3.0&scope=translation', {
+      headers: etag ? { 'If-None-Match': etag } : {},
+    });
+    if (res.status === 304) return { notModified: true, etag };
+    if (!res.ok) return null;
+    const data = await res.json();
+    return { languages: Object.keys(data.translation || {}), etag: res.headers.get('etag') || '' };
+  }
+
+  async function getLibreLanguages(endpoint) {
+    try {
+      const baseUrl = String(endpoint || '').replace(/\/+$/, '');
+      if (!baseUrl) return null;
+      const res = await fetch(`${baseUrl}/languages`, { headers: { Accept: 'application/json' } });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return Array.isArray(data) ? data.map((language) => language.code).filter(Boolean) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  return { googlePaid, googleFree, googleFreeBatch, azure, myMemory, libre, getAzureLanguages, getLibreLanguages, splitUtf8, mapLanguageCode };
 })();
 
 

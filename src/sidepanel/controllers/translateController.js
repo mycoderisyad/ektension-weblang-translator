@@ -1,5 +1,7 @@
 import { StorageUtils } from '../../common/storage.js';
 import { RuntimeEvents } from '../../common/runtimeEvents.js';
+import { setButtonLabel } from '../utils/buttonLabel.js';
+import { t } from '../../common/i18n.js';
 
 function updateTranslateButton(state = 'idle') {
   const button = document.getElementById('translateBtn');
@@ -10,20 +12,20 @@ function updateTranslateButton(state = 'idle') {
   button.classList.remove('translating', 'stopping');
 
   if (state === 'translating') {
-    button.textContent = 'Stop';
+    setButtonLabel(button, t('stopTranslation', 'Stop'));
     button.classList.add('translating');
     button.disabled = false;
     return;
   }
 
   if (state === 'stopping') {
-    button.textContent = 'Stopping...';
+    setButtonLabel(button, t('stoppingTranslation', 'Stopping...'));
     button.classList.add('translating', 'stopping');
     button.disabled = true;
     return;
   }
 
-  button.textContent = 'Translate';
+  setButtonLabel(button, t('translatePage', 'Translate'));
   button.disabled = false;
 }
 
@@ -43,7 +45,6 @@ export function createTranslateController({
   getActiveTab,
 }) {
   let translateState = 'idle';
-  let statusPollTimer = null;
   let activeTranslationTabId = null;
   let statusMisses = 0;
 
@@ -275,7 +276,6 @@ export function createTranslateController({
     document.getElementById('cleanupBtn')?.addEventListener('click', restoreOriginal);
 
     checkTranslationStatus();
-    statusPollTimer = setInterval(checkTranslationStatus, 1200);
     chrome.runtime.onMessage.addListener((message) => {
       if (
         activeTranslationTabId &&
@@ -289,6 +289,13 @@ export function createTranslateController({
         activeTranslationTabId = message.tabId || activeTranslationTabId;
         applyUiState('translating');
         setStatus('Starting translation...');
+      }
+
+      if (message?.type === RuntimeEvents.PAGE_TRANSLATION_PROGRESS) {
+        const total = Number(message.total) || 0;
+        const current = Number(message.current) || 0;
+        const progress = total > 0 ? ` (${current}/${total})` : '';
+        setStatus(`${message.message || 'Translating...'}${progress}`);
       }
 
       if (message?.type === RuntimeEvents.PAGE_TRANSLATION_FINISHED) {

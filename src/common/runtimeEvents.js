@@ -7,3 +7,6 @@ export const RuntimeEvents = {
   PAGE_TRANSLATION_RESTORED: 'EVENT_PAGE_TRANSLATION_RESTORED',
   AI_PROGRESS: 'EVENT_AI_PROGRESS',
 };
+
+/** Port the side panel holds open while an AI request runs (keeps the worker alive). */
+export const AI_KEEPALIVE_PORT = 'weblang-ai-keepalive';

@@ -29,27 +29,62 @@
   "clear": { "message": "Hapus" },
   "settings": { "message": "Pengaturan" },
   "saveSettings": { "message": "Simpan pengaturan" },
-  "history": { "message": "Riwayat terjemahan" }
-  ,"paragraph": { "message": "Paragraf" }
-  ,"fullPage": { "message": "Halaman penuh" }
-  ,"defaultLabel": { "message": "Bawaan" }
-  ,"quickTranslate": { "message": "Terjemahan cepat" }
-  ,"showOriginalHover": { "message": "Tampilkan teks asli saat diarahkan" }
-  ,"autoHistory": { "message": "Terjemahkan otomatis dari riwayat" }
-  ,"translationColor": { "message": "Warna terjemahan" }
-  ,"highlightColor": { "message": "Warna sorotan" }
-  ,"historyEmpty": { "message": "Belum ada riwayat terjemahan." }
-  ,"clearHistory": { "message": "Hapus riwayat" }
-  ,"back": { "message": "Kembali" }
-  ,"translationExperience": { "message": "Pengalaman terjemahan" }
-  ,"apiKeysAndAi": { "message": "Kunci API dan AI" }
-  ,"translationApis": { "message": "API terjemahan" }
-  ,"translationEngine": { "message": "Mesin terjemahan" }
-  ,"providerPriority": { "message": "Prioritas penyedia terjemahan" }
-  ,"aiProvider": { "message": "Penyedia AI" }
-  ,"defaultLanguages": { "message": "Bahasa bawaan" }
-  ,"homePanel": { "message": "Panel utama" }
-  ,"testAiConnection": { "message": "Uji koneksi AI" }
-  ,"testLibreTranslate": { "message": "Uji LibreTranslate" }
-  ,"enableLibreTranslate": { "message": "Aktifkan LibreTranslate" }
+  "history": { "message": "Riwayat terjemahan" },
+  "paragraph": { "message": "Paragraf" },
+  "fullPage": { "message": "Halaman penuh" },
+  "defaultLabel": { "message": "Bawaan" },
+  "quickTranslate": { "message": "Terjemahan cepat" },
+  "showOriginalHover": { "message": "Tampilkan teks asli saat diarahkan" },
+  "autoHistory": { "message": "Terjemahkan otomatis dari riwayat" },
+  "translationColor": { "message": "Warna terjemahan" },
+  "highlightColor": { "message": "Warna sorotan" },
+  "historyEmpty": { "message": "Belum ada riwayat terjemahan." },
+  "clearHistory": { "message": "Hapus riwayat" },
+  "back": { "message": "Kembali" },
+  "translationExperience": { "message": "Pengalaman terjemahan" },
+  "apiKeysAndAi": { "message": "Kunci API dan AI" },
+  "translationApis": { "message": "API terjemahan" },
+  "translationEngine": { "message": "Mesin terjemahan" },
+  "providerPriority": { "message": "Prioritas penyedia terjemahan" },
+  "aiProvider": { "message": "Penyedia AI" },
+  "defaultLanguages": { "message": "Bahasa bawaan" },
+  "homePanel": { "message": "Panel utama" },
+  "testAiConnection": { "message": "Uji koneksi AI" },
+  "testLibreTranslate": { "message": "Uji LibreTranslate" },
+  "enableLibreTranslate": { "message": "Aktifkan LibreTranslate" },
+  "checkingPage": { "message": "Memeriksa halaman…" },
+  "preparingAnalysis": { "message": "Menyiapkan analisis…" },
+  "analyzingContent": { "message": "Menganalisis konten…" },
+  "combiningResults": { "message": "Menggabungkan hasil…" },
+  "aiRequestFailed": { "message": "Permintaan AI gagal" },
+  "retry": { "message": "Coba lagi" },
+  "openSettings": { "message": "Buka pengaturan" },
+  "aiResult": { "message": "Hasil AI" },
+  "summaryTitle": { "message": "Ringkasan" },
+  "analysisTitle": { "message": "Analisis" },
+  "sentiment": { "message": "Sentimen" },
+  "readability": { "message": "Keterbacaan" },
+  "themes": { "message": "Tema" },
+  "observations": { "message": "Pengamatan" },
+  "notSpecified": { "message": "Tidak disebutkan" },
+  "wordsCount": { "message": "$1 kata" },
+  "wordsSelected": { "message": "$1 kata dipilih" },
+  "sourceShortened": { "message": "sumber dipersingkat" },
+  "aiUnavailablePage": { "message": "Analisis AI tidak tersedia di halaman ini." },
+  "aiSelectFirst": { "message": "Pilih teks di halaman terlebih dahulu." },
+  "aiNoContent": { "message": "Tidak ada konten yang bisa dibaca di halaman ini." },
+  "aiDisabled": { "message": "Analisis AI dinonaktifkan di pengaturan." },
+  "aiInProgress": { "message": "Analisis AI sedang berjalan…" },
+  "aiComplete": { "message": "Analisis AI selesai." },
+  "aiCancelled": { "message": "Permintaan AI dibatalkan." },
+  "aiCopied": { "message": "Hasil AI disalin." },
+  "aiErrorTimeout": { "message": "Penyedia AI tidak merespons tepat waktu. Coba lagi atau gunakan seleksi yang lebih pendek." },
+  "aiErrorBlocked": { "message": "Penyedia AI menolak konten ini." },
+  "aiErrorTruncated": { "message": "Respons AI terpotong. Coba seleksi yang lebih pendek." },
+  "aiErrorInvalid": { "message": "AI mengembalikan respons yang tidak lengkap. Silakan coba lagi." },
+  "aiErrorMissingKey": { "message": "Tambahkan API key untuk penyedia AI yang dipilih di pengaturan." },
+  "aiErrorAuth": { "message": "API key ditolak. Periksa di pengaturan." },
+  "aiErrorRateLimit": { "message": "Penyedia AI membatasi permintaan. Tunggu sebentar lalu coba lagi." },
+  "aiErrorNetwork": { "message": "Tidak dapat menghubungi penyedia AI. Periksa koneksi Anda." },
+  "unknownError": { "message": "Kesalahan tidak diketahui" }
 }

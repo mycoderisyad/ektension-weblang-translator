@@ -9,6 +9,38 @@ export const SECRET_SETTING_KEYS = Object.freeze([
 
 export const SETTINGS_SCHEMA_VERSION = 2;
 
+export const DEFAULT_SOURCE_LANG = 'auto';
+export const DEFAULT_TARGET_LANG = 'id';
+
+/** Settings the background needs to run translation, AI and TTS requests. */
+export const API_SETTING_KEYS = Object.freeze([
+  'googleKey',
+  'azureKey',
+  'azureRegion',
+  'geminiKey',
+  'enableAiService',
+  'enableGeminiTts',
+  'geminiModel',
+  'geminiTtsVoice',
+  'provider',
+  'useFreeMode',
+  'homeFeatureFlags',
+  'openaiKey',
+  'openaiModel',
+  'openrouterKey',
+  'openrouterModel',
+  'aiProvider',
+  'translationEngine',
+  'libreEndpoint',
+  'libreKey',
+  'libreEnabled',
+]);
+
+/** Free mode is on unless the user explicitly turned it off. */
+export function isFreeModeEnabled(settings) {
+  return settings?.useFreeMode !== false;
+}
+
 let migrationPromise = null;
 
 function storageCall(area, method, value) {
@@ -91,7 +123,6 @@ export const StorageUtils = (() => {
   async function getLocal(keys) { return storageCall('local', 'get', keys); }
   async function setLocal(obj) { return storageCall('local', 'set', obj); }
   async function removeLocal(keys) { return storageCall('local', 'remove', keys); }
-  async function removeSync(keys) { return storageCall('sync', 'remove', keys); }
 
-  return { get, set, getLocal, setLocal, removeLocal, removeSync, migrateSettingsStorage };
+  return { get, set, getLocal, setLocal, removeLocal, migrateSettingsStorage };
 })();

@@ -1,4 +1,5 @@
 import { getTooltipTint, detectSchemeFromElement } from '../common/colorSchemes.js';
+import { originalTextFor } from './dom/textRegistry.js';
 
 export const Tooltip = (() => {
   let tooltipEl = null;
@@ -41,11 +42,11 @@ export const Tooltip = (() => {
       }
       [data-weblang-tooltip] {
         cursor: help;
-        border-bottom: 1px dotted rgba(15, 23, 42, 0.18);
-        transition: border-color 0.16s ease;
+        text-decoration: underline dotted rgba(15, 23, 42, 0.18);
+        text-underline-offset: 3px;
       }
       [data-weblang-tooltip]:hover {
-        border-bottom-color: rgba(15, 23, 42, 0.42);
+        text-decoration-color: rgba(15, 23, 42, 0.42);
       }
     `;
     document.head.appendChild(style);
@@ -96,10 +97,10 @@ export const Tooltip = (() => {
   function showTooltip(targetEl) {
     if (!tooltipEl || !targetEl) return;
 
-    const originalText =
-      targetEl.getAttribute('data-weblang-tooltip-source') ||
-      targetEl.getAttribute('data-weblang-original');
-    if (!originalText) return;
+    // Resolved on hover from the text registry instead of being copied into
+    // attributes for every translated node.
+    const originalText = originalTextFor(targetEl);
+    if (!originalText || originalText === targetEl.textContent.replace(/\s+/g, ' ').trim()) return;
 
     clearTimeout(hideTimeout);
     currentTarget = targetEl;
@@ -140,9 +141,24 @@ export const Tooltip = (() => {
     return null;
   }
 
+  let pendingMove = null;
+
+  // Hit-testing (caretRangeFromPoint) forces layout, so it runs at most once
+  // per frame instead of on every mousemove event.
   function onMouseMove(event) {
     if (!isActive) return;
+    const scheduled = pendingMove !== null;
+    pendingMove = event;
+    if (!scheduled) {
+      requestAnimationFrame(() => {
+        const latest = pendingMove;
+        pendingMove = null;
+        if (latest && isActive) handlePointer(latest);
+      });
+    }
+  }
 
+  function handlePointer(event) {
     lastPointer = { x: event.clientX, y: event.clientY };
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
@@ -180,5 +196,5 @@ export const Tooltip = (() => {
     currentTarget = null;
   }
 
-  return { enable, disable, isEnabled: () => isActive };
+  return { enable, disable };
 })();

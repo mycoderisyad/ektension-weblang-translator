@@ -36,7 +36,11 @@ export function createExportController({ sendToContent, sendToBackground, ensure
       return;
     }
 
-    const { url: pageUrl, title: pageTitle } = await getActiveTabMetadata();
+    // The content script reports its own page, which may not be the tab that
+    // getActiveTabMetadata() resolves in a multi-window setup.
+    const page = data.page?.url ? data.page : await getActiveTabMetadata();
+    const pageUrl = page.url;
+    const pageTitle = page.title;
     const mode = document.getElementById('exportMode')?.value || 'bilingual';
     const response = await sendToBackground({
       type: 'EXPORT_TRANSLATION',
@@ -67,7 +71,7 @@ export function createExportController({ sendToContent, sendToBackground, ensure
       return;
     }
 
-    const data = await StorageUtils.getLocal(['aiLastResult', 'aiLastType']);
+    const data = await StorageUtils.getLocal(['aiLastResult', 'aiLastType', 'aiLastMeta']);
     if (!data.aiLastResult) {
       setStatus('No AI result to export');
       setTimeout(() => setStatus(''), 2000);
@@ -76,7 +80,11 @@ export function createExportController({ sendToContent, sendToBackground, ensure
 
     setStatus(fileType === 'pdf' ? 'Exporting AI PDF...' : 'Exporting AI TXT...');
 
-    const { url: pageUrl, title: pageTitle } = await getActiveTabMetadata();
+    // Label the export with the page the result came from, not whichever tab
+    // happens to be active now.
+    const activeTab = await getActiveTabMetadata();
+    const pageUrl = data.aiLastMeta?.url || activeTab.url;
+    const pageTitle = data.aiLastMeta?.title || activeTab.title;
     const response = fileType === 'pdf'
       ? await sendToBackground({
           type: 'EXPORT_AI_PDF',

@@ -2,6 +2,7 @@ import { UI } from './ui.js';
 import { TTS } from './tts.js';
 import { getColorScheme } from '../common/colorSchemes.js';
 import { isExtensionContextValid } from '../common/extensionContext.js';
+import { DEFAULT_SOURCE_LANG, DEFAULT_TARGET_LANG } from '../common/storage.js';
 
 let isQuickTranslateEnabled = false;
 const RETRY_DELAYS = [350, 900];
@@ -124,24 +125,26 @@ function detectSourceLang(text) {
 
 function resolveLanguages(sourceLang, targetLang, text) {
   let from = sourceLang === 'auto' ? detectSourceLang(text) : sourceLang;
-  let to = targetLang === 'auto' ? 'id' : targetLang;
-  if (from === to) to = from === 'en' ? 'id' : 'en';
+  let to = targetLang === 'auto' ? DEFAULT_TARGET_LANG : targetLang;
+  if (from === to) to = from === 'en' ? DEFAULT_TARGET_LANG : 'en';
   return { from, to };
 }
 
 // ── Translation API ───────────────────────────────────────────────
 async function requestTranslation(text, from, to, attempt = 0) {
-  const translation = await new Promise((resolve) => {
+  const response = await new Promise((resolve) => {
     try {
       if (!isExtensionContextValid()) { resolve(null); return; }
       chrome.runtime.sendMessage({ type: 'TRANSLATE_TEXT', text, from, to }, (resp) => {
         if (chrome.runtime.lastError) { resolve(null); return; }
-        resolve(resp?.translation || null);
+        resolve(resp || null);
       });
     } catch { resolve(null); }
   });
 
-  if (translation && translation !== text) return translation;
+  // An identical result (names, text already in the target language) is a
+  // valid answer, not a failure to retry.
+  if (response?.success && response.translation) return response.translation;
   if (attempt >= RETRY_DELAYS.length) return null;
 
   await new Promise((r) => setTimeout(r, RETRY_DELAYS[attempt]));
@@ -324,8 +327,8 @@ export function initQuickTranslate() {
   async function showTranslationPopup(selected, anchor) {
     if (!isQuickTranslateEnabled || !isExtensionContextValid()) return;
 
-    const prefs = await UI.getUserPreferences().catch(() => ({ sourceLang: 'auto', targetLang: 'id' }));
-    const { from, to } = resolveLanguages(prefs.sourceLang || 'auto', prefs.targetLang || 'id', selected);
+    const prefs = await UI.getUserPreferences().catch(() => ({}));
+    const { from, to } = resolveLanguages(prefs.sourceLang || DEFAULT_SOURCE_LANG, prefs.targetLang || DEFAULT_TARGET_LANG, selected);
 
     const theme = prefs?.translationColor || 'default';
     const scheme = getColorScheme(theme);

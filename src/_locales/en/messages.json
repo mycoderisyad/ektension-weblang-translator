@@ -29,27 +29,62 @@
   "clear": { "message": "Clear" },
   "settings": { "message": "Settings" },
   "saveSettings": { "message": "Save settings" },
-  "history": { "message": "Translation History" }
-  ,"paragraph": { "message": "Paragraph" }
-  ,"fullPage": { "message": "Full Page" }
-  ,"defaultLabel": { "message": "Default" }
-  ,"quickTranslate": { "message": "Quick translate" }
-  ,"showOriginalHover": { "message": "Show original text on hover" }
-  ,"autoHistory": { "message": "Auto translate from history" }
-  ,"translationColor": { "message": "Translation Color" }
-  ,"highlightColor": { "message": "Highlight Color" }
-  ,"historyEmpty": { "message": "No translations recorded yet." }
-  ,"clearHistory": { "message": "Clear History" }
-  ,"back": { "message": "Back" }
-  ,"translationExperience": { "message": "Translation Experience" }
-  ,"apiKeysAndAi": { "message": "API Keys and AI" }
-  ,"translationApis": { "message": "Translation APIs" }
-  ,"translationEngine": { "message": "Translation Engine" }
-  ,"providerPriority": { "message": "Translation Provider Priority" }
-  ,"aiProvider": { "message": "AI Provider" }
-  ,"defaultLanguages": { "message": "Default Languages" }
-  ,"homePanel": { "message": "Home Panel" }
-  ,"testAiConnection": { "message": "Test AI connection" }
-  ,"testLibreTranslate": { "message": "Test LibreTranslate" }
-  ,"enableLibreTranslate": { "message": "Enable LibreTranslate" }
+  "history": { "message": "Translation History" },
+  "paragraph": { "message": "Paragraph" },
+  "fullPage": { "message": "Full Page" },
+  "defaultLabel": { "message": "Default" },
+  "quickTranslate": { "message": "Quick translate" },
+  "showOriginalHover": { "message": "Show original text on hover" },
+  "autoHistory": { "message": "Auto translate from history" },
+  "translationColor": { "message": "Translation Color" },
+  "highlightColor": { "message": "Highlight Color" },
+  "historyEmpty": { "message": "No translations recorded yet." },
+  "clearHistory": { "message": "Clear History" },
+  "back": { "message": "Back" },
+  "translationExperience": { "message": "Translation Experience" },
+  "apiKeysAndAi": { "message": "API Keys and AI" },
+  "translationApis": { "message": "Translation APIs" },
+  "translationEngine": { "message": "Translation Engine" },
+  "providerPriority": { "message": "Translation Provider Priority" },
+  "aiProvider": { "message": "AI Provider" },
+  "defaultLanguages": { "message": "Default Languages" },
+  "homePanel": { "message": "Home Panel" },
+  "testAiConnection": { "message": "Test AI connection" },
+  "testLibreTranslate": { "message": "Test LibreTranslate" },
+  "enableLibreTranslate": { "message": "Enable LibreTranslate" },
+  "checkingPage": { "message": "Checking page…" },
+  "preparingAnalysis": { "message": "Preparing analysis…" },
+  "analyzingContent": { "message": "Analyzing content…" },
+  "combiningResults": { "message": "Combining results…" },
+  "aiRequestFailed": { "message": "AI request failed" },
+  "retry": { "message": "Retry" },
+  "openSettings": { "message": "Open settings" },
+  "aiResult": { "message": "AI result" },
+  "summaryTitle": { "message": "Summary" },
+  "analysisTitle": { "message": "Analysis" },
+  "sentiment": { "message": "Sentiment" },
+  "readability": { "message": "Readability" },
+  "themes": { "message": "Themes" },
+  "observations": { "message": "Observations" },
+  "notSpecified": { "message": "Not specified" },
+  "wordsCount": { "message": "$1 words" },
+  "wordsSelected": { "message": "$1 words selected" },
+  "sourceShortened": { "message": "source shortened" },
+  "aiUnavailablePage": { "message": "AI analysis is not available on this page." },
+  "aiSelectFirst": { "message": "Select text on the page first." },
+  "aiNoContent": { "message": "No readable page content found." },
+  "aiDisabled": { "message": "AI Analysis is disabled in settings." },
+  "aiInProgress": { "message": "AI analysis in progress…" },
+  "aiComplete": { "message": "AI analysis complete." },
+  "aiCancelled": { "message": "AI request cancelled." },
+  "aiCopied": { "message": "AI result copied." },
+  "aiErrorTimeout": { "message": "The AI provider did not answer in time. Try again or use a shorter selection." },
+  "aiErrorBlocked": { "message": "The AI provider refused this content." },
+  "aiErrorTruncated": { "message": "The AI response was cut off. Try a shorter selection." },
+  "aiErrorInvalid": { "message": "The AI returned an incomplete response. Please try again." },
+  "aiErrorMissingKey": { "message": "Add an API key for the selected AI provider in settings." },
+  "aiErrorAuth": { "message": "The API key was rejected. Check it in settings." },
+  "aiErrorRateLimit": { "message": "The AI provider is rate limiting requests. Wait a moment and retry." },
+  "aiErrorNetwork": { "message": "Could not reach the AI provider. Check your connection." },
+  "unknownError": { "message": "Unknown error" }
 }

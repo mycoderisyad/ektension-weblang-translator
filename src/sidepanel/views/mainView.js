@@ -210,7 +210,7 @@ function aiSection() {
             <option value="selection" data-i18n="selection">Selection</option>
           </select>
         </div>
-        <div id="aiSourceMeta" class="ai-source-meta" aria-live="polite">Checking page…</div>
+        <div id="aiSourceMeta" class="ai-source-meta" aria-live="polite" data-i18n="checkingPage">Checking page…</div>
       </div>
 
       <div class="ai-buttons">
@@ -240,24 +240,24 @@ function aiSection() {
       </div>
 
       <div id="aiProgress" class="ai-progress" hidden>
-        <div class="ai-progress-copy"><span id="aiProgressText">Preparing analysis…</span><span id="aiProgressCount"></span></div>
+        <div class="ai-progress-copy"><span id="aiProgressText" data-i18n="preparingAnalysis">Preparing analysis…</span><span id="aiProgressCount"></span></div>
         <progress id="aiProgressBar" max="1" value="0"></progress>
         <button id="aiCancelBtn" class="btn-text" type="button" data-i18n="cancel">Cancel</button>
       </div>
 
       <div id="aiError" class="inline-message inline-message--error" role="alert" hidden>
-        <strong>AI request failed</strong>
+        <strong data-i18n="aiRequestFailed">AI request failed</strong>
         <span id="aiErrorText"></span>
         <div class="inline-message-actions">
-          <button id="aiRetryBtn" class="btn-secondary" type="button">Retry</button>
-          <button id="aiOpenSettingsBtn" class="btn-text" type="button">Open settings</button>
+          <button id="aiRetryBtn" class="btn-secondary" type="button" data-i18n="retry">Retry</button>
+          <button id="aiOpenSettingsBtn" class="btn-text" type="button" data-i18n="openSettings">Open settings</button>
         </div>
       </div>
 
       <article id="aiResult" class="ai-result" aria-live="polite" hidden>
         <div class="ai-result-head">
           <div>
-            <h3 id="aiResultTitle">AI result</h3>
+            <h3 id="aiResultTitle" data-i18n="aiResult">AI result</h3>
             <p id="aiResultMeta"></p>
           </div>
           <button id="aiClearBtn" class="btn-text" type="button" data-i18n="clear">Clear</button>

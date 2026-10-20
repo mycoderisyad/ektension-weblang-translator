@@ -82,7 +82,7 @@ export function createTranslateController({
 
       if (sessionTabId) {
         response = await sendToContent(
-          { action: 'getTranslationStatus' },
+          { type: 'GET_TRANSLATION_STATUS' },
           1500,
           sessionTabId
         );
@@ -102,7 +102,7 @@ export function createTranslateController({
           return;
         }
 
-        response = await sendToContent({ action: 'getTranslationStatus' }, 1500);
+        response = await sendToContent({ type: 'GET_TRANSLATION_STATUS' }, 1500);
       }
 
       if (!response?.success && isTransientStatusError(response)) {
@@ -203,7 +203,7 @@ export function createTranslateController({
       sourceLang,
       targetLang,
       translationEngine,
-    }, mode === 'fullpage' ? 20000 : 15000);
+    }, 20000);
 
     if (result?.success && result?.keepAlive) {
       applyUiState('translating');
@@ -215,7 +215,9 @@ export function createTranslateController({
       return;
     }
 
-    if (mode === 'paragraph' && isTimeoutError(result)) {
+    // Both modes keep working in the page after they start; a slow first
+    // response is not a failure.
+    if (isTimeoutError(result)) {
       applyUiState('translating');
       setStatus('Translation still running. Click Stop to stop.');
       return;

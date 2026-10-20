@@ -11,6 +11,7 @@ import { renderHeader } from './views/headerView.js';
 import { renderMainView } from './views/mainView.js';
 import { renderSettingsView } from './views/settingsView.js';
 import { localizeDocument } from '../common/i18n.js';
+import { ensureContentScriptInTab } from '../common/contentScript.js';
 
 function setStatus(text) {
   const element = document.getElementById('status');
@@ -19,29 +20,14 @@ function setStatus(text) {
   }
 }
 
-async function ensureContentScript() {
-  const ping = await sendToContent({ type: 'PING' }, 2000);
-  if (ping?.success) {
-    return true;
-  }
-
-  const activeTab = await getActiveTab();
-  if (!activeTab?.id) {
-    return false;
-  }
-
-  try {
-    await chrome.scripting.executeScript({
-      target: { tabId: activeTab.id },
-      files: ['content.js']
-    });
-  } catch {
-    return false;
-  }
-
-  await new Promise((resolve) => setTimeout(resolve, 350));
-  const secondPing = await sendToContent({ type: 'PING' }, 2000);
-  return !!secondPing?.success;
+/** Makes sure the content script answers in the given (or active) tab. */
+async function ensureContentScript(tabId = null) {
+  const targetId = tabId || (await getActiveTab())?.id;
+  if (!targetId) return false;
+  return ensureContentScriptInTab(targetId, async () => {
+    const ping = await sendToContent({ type: 'PING' }, 2000, targetId);
+    return !!ping?.success;
+  });
 }
 
 async function initSidePanel() {

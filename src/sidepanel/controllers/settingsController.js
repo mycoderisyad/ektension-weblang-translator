@@ -188,7 +188,7 @@ export function createSettingsController({ sendToContent, sendToBackground, ensu
         await StorageUtils.set({ translationColor: color });
         const ready = await ensureContentScript();
         if (ready) {
-          await sendToContent({ action: 'updateTranslationColor', color });
+          await sendToContent({ type: 'UPDATE_TRANSLATION_COLOR', color });
         }
       }
     });

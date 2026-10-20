@@ -11,9 +11,11 @@ function queryTabs(queryInfo) {
 }
 
 async function resolveActiveTab() {
+  // The window that hosts the side panel first; lastFocusedWindow can point
+  // at another browser window.
   const strategies = [
-    { active: true, lastFocusedWindow: true },
     { active: true, currentWindow: true },
+    { active: true, lastFocusedWindow: true },
   ];
 
   for (const query of strategies) {

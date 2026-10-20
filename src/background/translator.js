@@ -1,39 +1,143 @@
 import { TranslateProvider } from './providers.js';
-import { GeminiAI } from './aiService.js';
+import { AiService } from './aiService.js';
+import { RateLimiter } from './rateLimiter.js';
+import { DEFAULT_TARGET_LANG } from '../common/storage.js';
+
+export const PROVIDER_TIMEOUT_MS = 15000;
+// Stays under the content script's 45 s message timeout.
+export const BATCH_DEADLINE_MS = 40000;
+const PER_ITEM_CONCURRENCY = 3;
+
+function hasAiProviderKey(apiKeys = {}) {
+  const aiProvider = apiKeys.aiProvider || 'gemini';
+  if (aiProvider === 'openai') return !!apiKeys.openaiKey?.trim();
+  if (aiProvider === 'openrouter') return !!apiKeys.openrouterKey?.trim();
+  return !!apiKeys.geminiKey?.trim();
+}
+
+/** Signal that aborts on `parent` abort or after `ms`. Call `done()` to release it. */
+export function linkedDeadline(parent, ms) {
+  const controller = new AbortController();
+  const onAbort = () => controller.abort(parent.reason);
+  if (parent?.aborted) controller.abort(parent.reason);
+  else parent?.addEventListener('abort', onAbort, { once: true });
+  const timer = setTimeout(() => controller.abort('timeout'), ms);
+  return {
+    signal: controller.signal,
+    done() {
+      clearTimeout(timer);
+      parent?.removeEventListener('abort', onAbort);
+    },
+  };
+}
+
+/**
+ * Runs `run(signal)` with a timeout. Unlike a plain Promise.race, the timeout
+ * also aborts the underlying fetch.
+ */
+export async function withDeadline(run, name, ms, parentSignal) {
+  const deadline = linkedDeadline(parentSignal, ms);
+  const aborted = new Promise((_, reject) => {
+    deadline.signal.addEventListener('abort', () => reject(new Error(`${name} aborted (${deadline.signal.reason})`)), { once: true });
+  });
+  aborted.catch(() => {});
+  try {
+    return await Promise.race([Promise.resolve().then(() => run(deadline.signal)), aborted]);
+  } finally {
+    deadline.done();
+  }
+}
+
+/** Providers to try, in order, for the current settings. */
+function providerChain({ provider, apiKeys = {}, useFreeMode, strictProvider, from }) {
+  const P = TranslateProvider;
+  const google = apiKeys.googleKey ? {
+    name: 'googlePaid',
+    single: (text, f, t, o) => P.googlePaid(text, f, t, apiKeys.googleKey, o),
+    batch: (texts, f, t, o) => P.googlePaidBatch(texts, f, t, apiKeys.googleKey, o),
+  } : null;
+  const azure = apiKeys.azureKey ? {
+    name: 'azure',
+    single: (text, f, t, o) => P.azure(text, f, t, apiKeys.azureKey, apiKeys.azureRegion, o),
+    batch: (texts, f, t, o) => P.azureBatch(texts, f, t, apiKeys.azureKey, apiKeys.azureRegion, o),
+  } : null;
+  const libre = apiKeys.libreEndpoint ? {
+    name: 'libre',
+    single: (text, f, t, o) => P.libre(text, f, t, apiKeys.libreEndpoint, apiKeys.libreKey, o),
+  } : null;
+  const googleFree = {
+    name: 'googleFree',
+    single: (text, f, t, o) => P.googleFree(text, f, t, o),
+    batch: (texts, f, t, o) => P.googleFreeBatch(texts, f, t, o),
+    batchName: 'googleFreeBatch',
+  };
+  const myMemory = from === 'auto' ? null : {
+    name: 'myMemory',
+    single: (text, f, t, o) => P.myMemory(text, f, t, o),
+    markupUnsafe: true,
+  };
+
+  if (strictProvider) return [{ google, azure, libre }[provider]].filter(Boolean);
+  if (useFreeMode) return [googleFree, myMemory].filter(Boolean);
+  if (provider === 'libre') return apiKeys.libreEnabled && libre ? [libre] : [];
+
+  const chosen = provider === 'azure' ? azure : provider === 'google' ? google : null;
+  const keyed = chosen ? [chosen] : [google, azure].filter(Boolean);
+  return [...keyed, googleFree, myMemory].filter(Boolean);
+}
+
+/**
+ * Providers allowed for this format, skipping those in backoff (but never all
+ * of them). `forBatch` checks the batch endpoint's backoff, which is tracked
+ * separately from the single-text endpoint.
+ */
+function usableProviders(chain, format, { forBatch = false } = {}) {
+  const allowed = chain.filter((entry) => !(format === 'markup' && entry.markupUnsafe) && (!forBatch || entry.batch));
+  const ready = allowed.filter((entry) => !RateLimiter.isBackingOff(forBatch ? (entry.batchName || entry.name) : entry.name));
+  return ready.length ? ready : allowed;
+}
+
+async function callProvider(name, run, signal) {
+  try {
+    await RateLimiter.acquire(name, signal);
+    const result = await withDeadline(run, name, PROVIDER_TIMEOUT_MS, signal);
+    if (result) RateLimiter.recordProviderSuccess(name);
+    else if (!signal?.aborted) RateLimiter.recordProviderFailure(name);
+    return result;
+  } catch {
+    if (!signal?.aborted) RateLimiter.recordProviderFailure(name);
+    return null;
+  }
+}
+
+async function mapWithConcurrency(items, limit, worker) {
+  let next = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++;
+      await worker(items[index], index);
+    }
+  });
+  await Promise.all(runners);
+}
 
 export const UniversalTranslator = (() => {
-  const PROVIDER_TIMEOUT_MS = 15000;
-  const DEFAULT_BATCH_SEPARATOR = '\n\u200B\n';
-
-  function hasAiProviderKey(apiKeys = {}) {
-    const aiProvider = apiKeys.aiProvider || 'gemini';
-    if (aiProvider === 'openai') {
-      return !!apiKeys.openaiKey?.trim();
-    }
-    if (aiProvider === 'openrouter') {
-      return !!apiKeys.openrouterKey?.trim();
-    }
-    return !!apiKeys.geminiKey?.trim();
-  }
-
-  function shouldUseAiEngine(apiKeys = {}) {
-    return apiKeys.translationEngine === 'ai' && hasAiProviderKey(apiKeys);
-  }
-
-  function withTimeout(promise, providerName, timeoutMs = PROVIDER_TIMEOUT_MS) {
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error(`${providerName} request timed out after ${timeoutMs}ms`)),
-        timeoutMs
-      );
-      Promise.resolve(promise).then(
-        (value) => { clearTimeout(timer); resolve(value); },
-        (error) => { clearTimeout(timer); reject(error); }
-      );
-    });
-  }
-
-  async function translate({ text, from = 'auto', to = 'id', provider, apiKeys, useFreeMode, strictProvider = false }) {
+  /**
+   * Translates one text. `usedService` is 'IDENTITY' when the provider
+   * returned the text unchanged (names, text already in the target language)
+   * and 'FAILED' when every provider failed.
+   */
+  async function translate({
+    text,
+    from = 'auto',
+    to = DEFAULT_TARGET_LANG,
+    provider,
+    apiKeys = {},
+    useFreeMode,
+    strictProvider = false,
+    signal,
+    format = 'text',
+  }) {
     if (!text || text.length < 2 || /^\s*$/.test(text) || /^\d+$/.test(text)) {
       return { text, detectedLang: from, usedService: 'NONE' };
     }
@@ -41,158 +145,97 @@ export const UniversalTranslator = (() => {
       return { text, detectedLang: from, usedService: 'SAME_LANG' };
     }
 
-    const aiEngineSelected = !strictProvider && apiKeys?.translationEngine === 'ai';
-
-    if (aiEngineSelected && !hasAiProviderKey(apiKeys)) {
-      return {
-        text: null,
-        detectedLang: from,
-        usedService: `ai:${apiKeys?.aiProvider || 'gemini'}`,
-      };
-    }
-
-    if (shouldUseAiEngine(apiKeys)) {
-      const translations = await GeminiAI.translateTexts([text], from, to, apiKeys);
+    if (!strictProvider && apiKeys.translationEngine === 'ai') {
+      const usedService = `ai:${apiKeys.aiProvider || 'gemini'}`;
+      if (!hasAiProviderKey(apiKeys)) return { text: null, detectedLang: from, usedService };
+      const aiDeadline = linkedDeadline(signal, BATCH_DEADLINE_MS);
+      const translations = await AiService.translateTexts([text], from, to, apiKeys, { signal: aiDeadline.signal, format })
+        .finally(() => aiDeadline.done());
       const translated = translations?.[0];
-      if (translated && translated.trim()) {
-        return {
-          text: translated,
-          detectedLang: from,
-          usedService: `ai:${apiKeys.aiProvider || 'gemini'}`,
-        };
-      }
-
-      return {
-        text: null,
-        detectedLang: from,
-        usedService: `ai:${apiKeys.aiProvider || 'gemini'}`,
-      };
+      return { text: translated?.trim() ? translated : null, detectedLang: from, usedService };
     }
 
-    let apis = [];
-    if (strictProvider) {
-      if (provider === 'google' && apiKeys.googleKey) apis.push({ name: 'googlePaid', func: TranslateProvider.googlePaid, key: apiKeys.googleKey });
-      if (provider === 'azure' && apiKeys.azureKey) apis.push({ name: 'azure', func: TranslateProvider.azure, key: apiKeys.azureKey, region: apiKeys.azureRegion });
-      if (provider === 'libre' && apiKeys.libreEndpoint) apis.push({ name: 'libre', func: TranslateProvider.libre, endpoint: apiKeys.libreEndpoint, key: apiKeys.libreKey });
-    } else if (useFreeMode) {
-      apis = [
-        { name: 'googleFree', func: TranslateProvider.googleFree },
-        { name: 'myMemory', func: TranslateProvider.myMemory },
-      ];
-    } else {
-      if (provider === 'google' && apiKeys.googleKey) apis.push({ name: 'googlePaid', func: TranslateProvider.googlePaid, key: apiKeys.googleKey });
-      if (provider === 'azure' && apiKeys.azureKey) apis.push({ name: 'azure', func: TranslateProvider.azure, key: apiKeys.azureKey, region: apiKeys.azureRegion });
-      if (provider === 'libre' && apiKeys.libreEnabled && apiKeys.libreEndpoint) apis.push({ name: 'libre', func: TranslateProvider.libre, endpoint: apiKeys.libreEndpoint, key: apiKeys.libreKey });
-      if (provider === 'libre') {
-        if (!apis.length) return { text: null, detectedLang: from, usedService: 'LIBRE_NOT_CONFIGURED' };
-      } else {
-        if (apis.length === 0) {
-          if (apiKeys.googleKey) apis.push({ name: 'googlePaid', func: TranslateProvider.googlePaid, key: apiKeys.googleKey });
-          if (apiKeys.azureKey) apis.push({ name: 'azure', func: TranslateProvider.azure, key: apiKeys.azureKey, region: apiKeys.azureRegion });
-        }
-        apis.push({ name: 'googleFree', func: TranslateProvider.googleFree });
-        apis.push({ name: 'myMemory', func: TranslateProvider.myMemory });
-      }
+    const chain = providerChain({ provider, apiKeys, useFreeMode, strictProvider, from });
+    if (!chain.length) {
+      return { text: null, detectedLang: from, usedService: provider === 'libre' ? 'LIBRE_NOT_CONFIGURED' : 'FAILED' };
     }
 
-    for (let api of apis) {
-      try {
-        let providerPromise;
-        if (api.name === 'azure') providerPromise = api.func(text, from, to, api.key, api.region);
-        else if (api.name === 'libre') providerPromise = api.func(text, from, to, api.endpoint, api.key);
-        else providerPromise = api.key ? api.func(text, from, to, api.key) : api.func(text, from, to);
-        const result = await withTimeout(providerPromise, api.name);
-        if (result && typeof result === 'object' && result.text && result.text !== text && result.text.length > 0) {
-          return result;
-        }
-      } catch {
-        continue;
+    for (const entry of usableProviders(chain, format)) {
+      if (signal?.aborted) break;
+      const result = await callProvider(entry.name, (s) => entry.single(text, from, to, { signal: s, format }), signal);
+      const translated = result?.text?.trim();
+      if (!translated) continue;
+      if (translated === text.trim()) {
+        return { text, detectedLang: result.detectedLang || from, usedService: 'IDENTITY' };
       }
+      return { ...result, text: translated };
     }
     return { text, detectedLang: from, usedService: 'FAILED' };
   }
 
-  // Batch translate function — uses Google's batch endpoint for faster multi-text translation
-  async function translateBatch({ texts, from = 'auto', to = 'id', provider, apiKeys, useFreeMode, separator }) {
-    if (!texts || !Array.isArray(texts) || texts.length === 0) {
-      return [];
-    }
+  /**
+   * Translates several texts, preserving order. Returns one entry per input:
+   * the translation (possibly identical to the input) or null on failure.
+   */
+  async function translateBatch({
+    texts,
+    from = 'auto',
+    to = DEFAULT_TARGET_LANG,
+    provider,
+    apiKeys = {},
+    useFreeMode,
+    format = 'text',
+    signal,
+  }) {
+    if (!Array.isArray(texts) || texts.length === 0) return [];
+    const results = texts.map(() => null);
 
-    const batchSeparator = separator || DEFAULT_BATCH_SEPARATOR;
-
-    const aiEngineSelected = apiKeys?.translationEngine === 'ai';
-
-    if (aiEngineSelected && !hasAiProviderKey(apiKeys)) {
-      return Array(texts.length).fill(null);
-    }
-
-    if (shouldUseAiEngine(apiKeys)) {
-      const aiResults = await GeminiAI.translateTexts(texts, from, to, apiKeys);
-      const hasAiResults = aiResults && aiResults.some((result) => typeof result === 'string' && result.trim());
-      if (hasAiResults) {
-        return aiResults;
-      }
-
-      return Array(texts.length).fill(null);
-    }
-
-    // Try batch API first (Google free batch)
-    if (provider !== 'libre' && (useFreeMode || !apiKeys?.googleKey)) {
+    if (apiKeys.translationEngine === 'ai') {
+      if (!hasAiProviderKey(apiKeys)) return results;
+      // Retries and adaptive splitting must still finish before the content
+      // script's message timeout.
+      const aiDeadline = linkedDeadline(signal, BATCH_DEADLINE_MS);
       try {
-        const batchResult = await withTimeout(
-          TranslateProvider.googleFreeBatch(texts, from, to),
-          'googleFreeBatch'
-        );
-        if (batchResult && Array.isArray(batchResult) && batchResult.length === texts.length) {
-          return batchResult;
-        }
-      } catch {
-        // Fall through to the next strategy.
+        const aiResults = await AiService.translateTexts(texts, from, to, apiKeys, { signal: aiDeadline.signal, format });
+        return Array.isArray(aiResults) ? aiResults.map((value) => (value?.trim() ? value : null)) : results;
+      } finally {
+        aiDeadline.done();
       }
     }
 
-    // Fallback #2: translate all batch text in a single request, then split.
-    // This is more resilient on long article pages where provider-specific
-    // multi-q endpoints can fail intermittently.
+    const deadline = linkedDeadline(signal, BATCH_DEADLINE_MS);
     try {
-      const joined = texts.join(batchSeparator);
-      const joinedResult = await translate({
-        text: joined,
-        from,
-        to,
-        provider,
-        apiKeys,
-        useFreeMode,
+      const chain = providerChain({ provider, apiKeys, useFreeMode, from });
+      const fill = (values) => values.forEach((value, index) => {
+        if (results[index] === null && typeof value === 'string' && value.trim()) results[index] = value;
       });
 
-      const translatedJoined = joinedResult?.text;
-      if (translatedJoined && translatedJoined !== joined) {
-        const split = translatedJoined.split(batchSeparator);
-        // Only an exact segment count can be mapped back to the inputs. A
-        // partial slice would shift every later translation onto the wrong
-        // text, so anything else falls through to one request per text.
-        if (split.length === texts.length) {
-          return split;
+      // 1. One request for the whole batch, with the first batch-capable provider that answers.
+      for (const entry of usableProviders(chain, format, { forBatch: true })) {
+        if (deadline.signal.aborted) break;
+        const name = entry.batchName || entry.name;
+        const values = await callProvider(name, (s) => entry.batch(texts, from, to, { signal: s, format }), deadline.signal);
+        if (Array.isArray(values) && values.length === texts.length) {
+          fill(values);
+          break;
         }
       }
-    } catch {
-      // Fall through to single translation fallback.
-    }
 
-    // Fallback: translate one by one
-    const results = [];
-    for (const text of texts) {
-      try {
-        const result = await translate({ text, from, to, provider, apiKeys, useFreeMode });
-        // `translate` echoes the input back when every provider failed; that is
-        // a miss, not a translation.
-        const failed = !result?.text || result.usedService === 'FAILED';
-        results.push(failed ? null : result.text);
-      } catch {
-        results.push(null);
-      }
+      // 2. One request per missing text, a few at a time, until the deadline.
+      const missing = results.map((value, index) => (value === null ? index : -1)).filter((index) => index >= 0);
+      await mapWithConcurrency(missing, PER_ITEM_CONCURRENCY, async (index) => {
+        if (deadline.signal.aborted) return;
+        const result = await translate({
+          text: texts[index], from, to, provider, apiKeys, useFreeMode, format, signal: deadline.signal,
+        });
+        if (result?.text && result.usedService !== 'FAILED' && result.usedService !== 'LIBRE_NOT_CONFIGURED') {
+          results[index] = result.text;
+        }
+      });
+      return results;
+    } finally {
+      deadline.done();
     }
-    return results;
   }
 
   return { translate, translateBatch };

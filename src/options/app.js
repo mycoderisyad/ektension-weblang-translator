@@ -8,6 +8,7 @@ import { initThemeController } from '../common/themeController.js';
 import { DEFAULT_GEMINI_TTS_VOICE } from '../common/geminiTts.js';
 import { DEFAULT_HOME_FEATURE_FLAGS, normalizeHomeFeatureFlags } from '../common/featureFlags.js';
 import { localizeDocument } from '../common/i18n.js';
+import { isRetiredModel, resolveModel } from '../common/aiModels.js';
 
 const DEFAULT_SETTINGS = {
   googleKey: '',
@@ -23,7 +24,8 @@ const DEFAULT_SETTINGS = {
   geminiModels: [],
   geminiTtsVoice: DEFAULT_GEMINI_TTS_VOICE,
   provider: 'google',
-  useFreeMode: false,
+  // Matches the background, which treats a missing value as free mode.
+  useFreeMode: true,
   translationEngine: 'default',
   quickTranslateEnabled: true,
   autoTranslateFromHistory: true,
@@ -99,12 +101,23 @@ export async function initializeOptionsPage() {
   bindPasswordToggles();
 
   const loaded = await loadSettings();
-  const deprecatedGeminiModel = /^gemini-2\.0-/i.test(loaded.geminiModel || '');
-  if (deprecatedGeminiModel) {
-    loaded.geminiModel = '';
-    loaded.geminiModels = (loaded.geminiModels || []).filter((model) => !/^gemini-2\.0-/i.test(model));
-    await StorageUtils.set({ geminiModel: '', geminiModels: loaded.geminiModels });
-    message.show('An unavailable Gemini 2.0 model was reset to the current default.', 'info');
+  // Models the provider has shut down are replaced with its recommended successor.
+  const migrated = {};
+  for (const provider of ['gemini', 'openai', 'openrouter']) {
+    const modelKey = `${provider}Model`;
+    const listKey = `${provider}Models`;
+    if (isRetiredModel(provider, loaded[modelKey])) {
+      migrated[modelKey] = resolveModel(provider, loaded[modelKey]);
+    }
+    const models = loaded[listKey] || [];
+    if (models.some((model) => isRetiredModel(provider, model))) {
+      migrated[listKey] = models.filter((model) => !isRetiredModel(provider, model));
+    }
+  }
+  if (Object.keys(migrated).length) {
+    Object.assign(loaded, migrated);
+    await StorageUtils.set(migrated);
+    message.show('A model that is no longer available was replaced with its current successor.', 'info');
   }
   const settings = {
     ...DEFAULT_SETTINGS,
@@ -153,11 +166,7 @@ export async function initializeOptionsPage() {
       return;
     }
 
+    // Open pages pick up the change through chrome.storage.onChanged.
     message.show('Settings saved successfully!', 'success');
-    try {
-      chrome.runtime.sendMessage({ action: 'settingsUpdated', settings: nextSettings });
-    } catch {
-      // ignore runtime messaging errors for non-extension pages
-    }
   });
 }

@@ -7,17 +7,28 @@ const adapters = [
   WikipediaAdapter,
 ];
 
+let cachedAdapter = null;
+let cachedHref = '';
+
 /**
- * Detects and returns the appropriate site adapter for the current page
+ * Returns the adapter for the current page. Detection runs a DOM query, so the
+ * result is cached per URL instead of being recomputed for every node.
  * @returns {Object} The matching adapter or DefaultAdapter
  */
-export function detectSiteAdapter() {
-  for (const adapter of adapters) {
-    if (adapter.matches()) {
-      return adapter;
-    }
+export function getActiveAdapter() {
+  const href = typeof location !== 'undefined' ? location.href : '';
+  if (cachedAdapter && cachedHref === href) {
+    return cachedAdapter;
   }
-  return DefaultAdapter;
+  cachedAdapter = adapters.find((adapter) => adapter.matches()) || DefaultAdapter;
+  cachedHref = href;
+  return cachedAdapter;
+}
+
+/** Forces detection to run again, e.g. when a new translation session starts. */
+export function resetActiveAdapter() {
+  cachedAdapter = null;
+  cachedHref = '';
 }
 
 /**
@@ -26,8 +37,7 @@ export function detectSiteAdapter() {
  * @returns {Element} The best root element for content collection
  */
 export function getContentRoot(fallbackRoot = document.body) {
-  const adapter = detectSiteAdapter();
-  return adapter.getContentRoot?.(fallbackRoot) || fallbackRoot;
+  return getActiveAdapter().getContentRoot?.(fallbackRoot) || fallbackRoot;
 }
 
 /**
@@ -36,8 +46,5 @@ export function getContentRoot(fallbackRoot = document.body) {
  * @returns {boolean} True if should skip
  */
 export function shouldSkipElement(element) {
-  const adapter = detectSiteAdapter();
-  return adapter.shouldSkipElement?.(element) || false;
+  return getActiveAdapter().shouldSkipElement?.(element) || false;
 }
-
-export { WikipediaAdapter, DefaultAdapter };

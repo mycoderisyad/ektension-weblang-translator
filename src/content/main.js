@@ -5,6 +5,8 @@ import { TTS } from './tts.js';
 import { Tooltip } from './tooltip.js';
 import { createTranslationLifecycle } from './translationLifecycle.js';
 import { getAnalysisContext } from './contentExtractor.js';
+import { sendRuntimeMessage } from './translationEngine/api.js';
+import { DEFAULT_SOURCE_LANG, DEFAULT_TARGET_LANG } from '../common/storage.js';
 
 const __g = typeof window !== 'undefined' ? window : globalThis;
 
@@ -19,113 +21,77 @@ async function notifyBackground(type, payload = {}) {
 const translationLifecycle = createTranslationLifecycle({
   notifyBackground,
   getTranslationData: () => TranslationEngine.getTranslationData(),
-  isTranslating: () => TranslationEngine.isTranslating(),
-  getState: () => TranslationEngine.getState(),
 });
 
+// Guards against a second injection into the same page. After an extension
+// reload Chrome gives the re-injected script a fresh isolated world, so the
+// flag does not carry over (verified in Chrome 148 with a reload + re-inject probe).
 if (!__g.__WEBLANG_CS_INIT) {
   __g.__WEBLANG_CS_INIT = true;
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-    if (msg.type === 'PING') {
-      sendResponse({ success: true, message: 'Content script is alive' });
-      return;
-    }
+    switch (msg?.type) {
+      case 'PING':
+        sendResponse({ success: true, message: 'Content script is alive' });
+        return false;
 
-    if (msg.type === 'TRANSLATE_PAGE') {
-      handleTranslatePage(msg, sendResponse);
-      return true;
-    }
+      case 'TRANSLATE_PAGE':
+        handleTranslatePage(msg, sendResponse);
+        return true;
 
-    if (msg.type === 'STOP_TRANSLATION') {
-      handleStopTranslation(msg, sendResponse);
-      return true;
-    }
+      case 'STOP_TRANSLATION':
+        handleStopTranslation(sendResponse);
+        return true;
 
-    if (msg.type === 'GET_TRANSLATION_STATUS' || msg.action === 'getTranslationStatus') {
-      sendResponse({
-        success: true,
-        isTranslating: TranslationEngine.isTranslating(),
-        state: TranslationEngine.getState(),
-        data: TranslationEngine.getTranslationData(),
-      });
-      return;
-    }
+      case 'GET_TRANSLATION_STATUS':
+        sendResponse({
+          success: true,
+          isTranslating: TranslationEngine.isTranslating(),
+          state: TranslationEngine.getState(),
+          data: TranslationEngine.getTranslationData(),
+        });
+        return false;
 
-    if (msg.type === 'TRANSLATE_SELECTION') {
-      handleTranslateSelection(msg, sendResponse);
-      return true;
-    }
+      case 'TRANSLATE_SELECTION':
+        handleTranslateSelection(msg, sendResponse);
+        return true;
 
-    if (msg.type === 'SET_QUICK_TRANSLATE') {
-      handleSetQuickTranslate(msg, sendResponse);
-      return true;
-    }
+      case 'SET_QUICK_TRANSLATE':
+        setQuickTranslate(!!msg.enabled);
+        sendResponse({ success: true });
+        return false;
 
-    if (msg.action === 'updateTranslationColor' && msg.color) {
-      UI.updateTranslationColor(msg.color);
-      sendResponse({ success: true });
-      return;
-    }
+      case 'UPDATE_TRANSLATION_COLOR':
+        if (msg.color) UI.updateTranslationColor(msg.color);
+        sendResponse({ success: true });
+        return false;
 
-    if (msg.type === 'GET_TRANSLATION_DATA') {
-      sendResponse({ success: true, data: TranslationEngine.getTranslationData() });
-      return;
-    }
+      case 'GET_TRANSLATION_DATA':
+        sendResponse({
+          success: true,
+          data: TranslationEngine.getTranslationData(),
+          page: { url: window.location.href, title: document.title },
+        });
+        return false;
 
-    if (msg.type === 'GET_ANALYSIS_CONTEXT') {
-      const context = getAnalysisContext(msg.kind || 'page');
-      sendResponse({
-        success: Boolean(context.text),
-        context,
-        error: context.text ? '' : (context.kind === 'selection' ? 'No text selected' : 'No readable page content found'),
-      });
-      return;
-    }
+      case 'GET_ANALYSIS_CONTEXT':
+        sendResponse(handleAnalysisContext(msg));
+        return false;
 
-    if (msg.type === 'GET_TRANSLATION_STATS') {
-      const data = TranslationEngine.getTranslationData();
-      sendResponse({
-        success: true,
-        stats: {
-          totalOriginal: data.originalTexts.length,
-          totalTranslated: data.translatedTexts.length,
-          mode: data.mode,
-          sourceLang: data.sourceLang,
-          targetLang: data.targetLang,
-        },
-      });
-      return;
-    }
+      case 'RESTORE_ORIGINAL':
+        handleRestoreOriginal(sendResponse);
+        return false;
 
-    if (msg.type === 'RESTORE_ORIGINAL') {
-      handleRestoreOriginal(sendResponse);
-      return;
-    }
-
-    if (msg.type === 'SPEAK_TEXT') {
-      handleSpeakText(msg, sendResponse);
-      return true;
-    }
-
-    if (msg.type === 'STOP_TTS') {
-      TTS.stop();
-      sendResponse({ success: true });
-      return;
-    }
-
-    if (msg.type === 'SET_TOOLTIP_MODE') {
-      try {
+      case 'SET_TOOLTIP_MODE':
         if (msg.enabled) Tooltip.enable();
         else Tooltip.disable();
         sendResponse({ success: true });
-      } catch (e) {
-        sendResponse({ success: false, error: e.message });
-      }
-      return;
-    }
+        return false;
 
-    sendResponse({ success: false, error: 'Unknown message type' });
+      default:
+        sendResponse({ success: false, error: 'Unknown message type' });
+        return false;
+    }
   });
 
   initializeFeatures();
@@ -133,14 +99,19 @@ if (!__g.__WEBLANG_CS_INIT) {
 
 // ── Message Handlers ──────────────────────────────────────────────
 
-async function handleTranslatePage(msg, sendResponse) {
-  const startedPayload = {
-    mode: msg.mode || 'paragraph',
-    sourceLang: msg.sourceLang || 'auto',
-    targetLang: msg.targetLang || 'id',
+function pagePayload(base) {
+  return {
+    mode: base.mode || 'paragraph',
+    sourceLang: base.sourceLang || DEFAULT_SOURCE_LANG,
+    targetLang: base.targetLang || DEFAULT_TARGET_LANG,
     url: window.location.href,
     title: document.title,
   };
+}
+
+async function handleTranslatePage(msg, sendResponse) {
+  const startedPayload = pagePayload(msg);
+  const { sourceLang, targetLang, mode } = startedPayload;
 
   try {
     await notifyBackground('PAGE_TRANSLATION_STARTED', startedPayload);
@@ -155,36 +126,26 @@ async function handleTranslatePage(msg, sendResponse) {
       const now = Date.now();
       if (now - lastProgressSentAt < 180 && current < total) return;
       lastProgressSentAt = now;
-      notifyBackground('PAGE_TRANSLATION_PROGRESS', {
-        ...startedPayload,
-        current,
-        total,
-        message,
-      });
+      notifyBackground('PAGE_TRANSLATION_PROGRESS', { ...startedPayload, current, total, message });
     };
 
+    const options = { translationEngine: msg.translationEngine };
     let result;
-    if (msg.mode === 'paragraph') {
-      result = await TranslationEngine.translateParagraphMode(msg.sourceLang || 'auto', msg.targetLang || 'id', onProgress);
-    } else if (msg.mode === 'fullpage') {
-      result = await TranslationEngine.translateFullPageMode(msg.sourceLang || 'auto', msg.targetLang || 'id', onProgress);
+    if (mode === 'paragraph') {
+      result = await TranslationEngine.translateParagraphMode(sourceLang, targetLang, onProgress, options);
+    } else if (mode === 'fullpage') {
+      result = await TranslationEngine.translateFullPageMode(sourceLang, targetLang, onProgress, options);
     } else {
       result = { success: false, error: 'Invalid translation mode' };
     }
 
-    if (result?.success) {
-      if (result.keepAlive) {
-        if (msg.mode === 'fullpage' && !activeNotified) {
-          activeNotified = true;
-          await notifyBackground('PAGE_TRANSLATION_ACTIVE', translationLifecycle.buildTranslationPayload(startedPayload));
-        }
-      } else {
-        await notifyBackground('PAGE_TRANSLATION_FINISHED', {
-          ...translationLifecycle.buildTranslationPayload(startedPayload),
-          success: true,
-        });
-      }
-    } else {
+    if (result?.success && !result.keepAlive) {
+      await notifyBackground('PAGE_TRANSLATION_FINISHED', {
+        ...translationLifecycle.buildTranslationPayload(startedPayload),
+        success: true,
+      });
+    } else if (!result?.success && !result?.superseded) {
+      // A superseded start must not end the session that replaced it.
       await notifyBackground('PAGE_TRANSLATION_FINISHED', {
         ...startedPayload,
         success: false,
@@ -205,28 +166,18 @@ async function handleTranslatePage(msg, sendResponse) {
   }
 }
 
-async function handleStopTranslation(_msg, sendResponse) {
-  translationLifecycle.stopCompletionMonitor();
+async function handleStopTranslation(sendResponse) {
   const data = TranslationEngine.getTranslationData();
+  const wasRunning = TranslationEngine.isTranslating();
   const result = TranslationEngine.stopTranslation();
 
-  if (result?.finalized && (data.mode === 'fullpage' || data.mode === 'paragraph')) {
-    if (data.mode === 'fullpage' && data.translatedTexts.length > 0) {
-      await notifyBackground('PAGE_TRANSLATION_ACTIVE', translationLifecycle.buildTranslationPayload({
-        mode: data.mode,
-        sourceLang: data.sourceLang || 'auto',
-        targetLang: data.targetLang || 'id',
-        url: window.location.href,
-        title: document.title,
-      }));
+  if (wasRunning) {
+    const payload = pagePayload(data);
+    if (data.translatedTexts.length > 0) {
+      await notifyBackground('PAGE_TRANSLATION_ACTIVE', translationLifecycle.buildTranslationPayload(payload));
     }
-
     await notifyBackground('PAGE_TRANSLATION_FINISHED', {
-      mode: data.mode || 'paragraph',
-      sourceLang: data.sourceLang || 'auto',
-      targetLang: data.targetLang || 'id',
-      url: window.location.href,
-      title: document.title,
+      ...payload,
       success: false,
       stopped: true,
       error: 'Translation stopped',
@@ -243,50 +194,39 @@ async function handleTranslateSelection(msg, sendResponse) {
     return;
   }
 
-  try {
-    const translation = await new Promise((resolve) => {
-      chrome.runtime.sendMessage(
-        { type: 'TRANSLATE_TEXT', text: selectedText, from: msg.sourceLang || 'auto', to: msg.targetLang || 'id' },
-        (resp) => {
-          if (chrome.runtime.lastError) { resolve(null); return; }
-          resolve(resp?.translation || null);
-        }
-      );
-    });
-
-    if (!translation || translation === selectedText) {
-      sendResponse({ success: false, error: 'Selection translation failed' });
-      return;
-    }
-
-    sendResponse({ success: true, translation });
-  } catch (error) {
-    sendResponse({ success: false, error: error.message });
+  const response = await sendRuntimeMessage({
+    type: 'TRANSLATE_TEXT',
+    text: selectedText,
+    from: msg.sourceLang || DEFAULT_SOURCE_LANG,
+    to: msg.targetLang || DEFAULT_TARGET_LANG,
+  });
+  if (!response?.success || !response.translation) {
+    sendResponse({ success: false, error: response?.error || 'Selection translation failed' });
+    return;
   }
+  sendResponse({ success: true, translation: response.translation, identical: !!response.identical });
 }
 
-function handleSetQuickTranslate(msg, sendResponse) {
+function handleAnalysisContext(msg) {
   try {
-    const enabled = !!msg.enabled;
-    chrome.storage.sync.set({ quickTranslateEnabled: enabled }, () => {
-      try {
-        if (enabled) initQuickTranslate();
-        else disableQuickTranslate();
-      } catch { /* ignore toggle errors */ }
-      sendResponse({ success: true });
-    });
-  } catch {
-    sendResponse({ success: false });
+    const context = getAnalysisContext(msg.kind || 'page');
+    if (context.text) return { success: true, context };
+    return {
+      success: false,
+      context,
+      code: context.kind === 'selection' ? 'no_selection' : 'no_content',
+      error: context.kind === 'selection' ? 'No text selected' : 'No readable page content found',
+    };
+  } catch (error) {
+    return { success: false, code: 'extract_failed', error: error?.message || 'Could not read this page' };
   }
 }
 
 function handleRestoreOriginal(sendResponse) {
   try {
-    translationLifecycle.stopCompletionMonitor();
     TranslationEngine.restoreOriginalText();
     UI.updateTranslationColor();
     TTS.stop();
-    Tooltip.disable();
     notifyBackground('PAGE_TRANSLATION_RESTORED', { url: window.location.href });
     sendResponse({ success: true, message: 'Original text restored' });
   } catch (e) {
@@ -294,12 +234,12 @@ function handleRestoreOriginal(sendResponse) {
   }
 }
 
-async function handleSpeakText(msg, sendResponse) {
+function setQuickTranslate(enabled) {
   try {
-    await TTS.speak(msg.text, msg.lang || 'en');
-    sendResponse({ success: true });
-  } catch (e) {
-    sendResponse({ success: false, error: e.message });
+    if (enabled) initQuickTranslate();
+    else disableQuickTranslate();
+  } catch {
+    // Ignore toggle errors on pages that block our UI.
   }
 }
 
@@ -310,10 +250,8 @@ function initializeFeatures() {
 
   try {
     chrome.storage.sync.get(['quickTranslateEnabled'], (data) => {
-      try {
-        if (chrome.runtime.lastError) return;
-        if (data.quickTranslateEnabled !== false) initQuickTranslate();
-      } catch { /* ignore */ }
+      if (chrome.runtime.lastError) return;
+      if (data.quickTranslateEnabled !== false) setQuickTranslate(true);
     });
   } catch { /* ignore */ }
 
@@ -324,11 +262,7 @@ function initializeFeatures() {
       if (namespace === 'sync' && changes.quickTranslateEnabled) {
         clearTimeout(toggleTimeout);
         toggleTimeout = setTimeout(() => {
-          const enabled = changes.quickTranslateEnabled.newValue !== false;
-          try {
-            if (enabled) initQuickTranslate();
-            else disableQuickTranslate();
-          } catch { /* ignore */ }
+          setQuickTranslate(changes.quickTranslateEnabled.newValue !== false);
         }, 100);
       }
     });

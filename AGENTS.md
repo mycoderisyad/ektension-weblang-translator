@@ -10,66 +10,62 @@ WebLang Translator is a Chrome Extension (Manifest V3) for web page translation 
 
 ```
 src/
-├── background/              # Service worker & backend logic
-│   ├── main.js              # Service worker entry: context menus, commands, message routing
-│   ├── translator.js        # Translation orchestration (batch, cache, rate-limit)
-│   ├── providers.js         # Translation provider implementations (Google, Microsoft, etc.)
-│   ├── aiService.js         # Bounded/chunked analysis, structured results, Gemini TTS
-│   ├── aiProviders.js       # AI REST clients, timeout/retry/cancellation, normalized errors
-│   └── export.js            # Export translations (TXT, PDF via print)
-├── content/                 # Content scripts injected into web pages
-│   ├── main.js              # Content script entry: message handling, orchestration
-│   ├── translationEngine.js # Full-page & partial translation engine with batching
-│   ├── translationEngine/   # Modular translation components
-│   │   ├── cache.js         # Bounded in-memory LRU translation cache
-│   │   ├── batching.js      # Text batching & splitting
-│   │   ├── api.js           # Backend communication with timeout/retry
-│   │   └── session.js       # Session management
-│   ├── textSelector.js      # Text selection detection and handling
-│   ├── siteAdapters/        # Site-specific DOM handling
-│   │   ├── index.js         # Auto-detect & load adapter
-│   │   ├── wikipedia.js     # Wikipedia/MediaWiki adapter
-│   │   └── default.js       # Generic fallback
-│   ├── contentExtractor.js  # Readable page and selection extraction for AI
-│   ├── quickTranslate.js    # Quick-translate floating widget
-│   ├── tooltip.js           # Mouse-over tooltip for showing original text
-│   ├── tts.js               # Text-to-Speech playback
-│   ├── ui.js                # Content script UI helpers (progress bar, banners)
-│   └── translationLifecycle.js # Translation lifecycle events
-├── common/                  # Shared modules used by both background & content
-│   ├── colorSchemes.js      # Translation highlight color schemes (single source of truth)
-│   ├── extensionContext.js  # Chrome extension context validity check
-│   ├── languages.js         # Supported language list
-│   ├── storage.js           # Chrome storage wrappers
-│   ├── history.js           # Translation history management
-│   ├── themeController.js   # Dark/light theme toggling
-│   ├── featureFlags.js      # Feature flag constants
-│   ├── rateLimiter.js       # API rate limiter
-│   ├── runtimeEvents.js     # Chrome runtime event helpers
-│   ├── i18n.js              # Chrome locale helpers
-│   └── geminiTts.js         # Gemini TTS integration
-├── sidepanel/               # Side panel UI (HTML + JS, modular architecture)
-│   ├── sidepanel.html       # Lean HTML shell (views rendered by JS)
-│   ├── main.js              # Side panel entry: view rendering, controller init
-│   ├── views/               # View modules (HTML generators)
-│   │   ├── headerView.js    # App header with theme/settings buttons
-│   │   ├── mainView.js      # Main view sections (translation, color, AI, history)
-│   │   └── settingsView.js  # Embedded settings form
-│   ├── controllers/         # Controller modules
-│   │   ├── translateController.js  # Page translation actions
-│   │   ├── aiController.js         # AI analysis actions
-│   │   ├── exportController.js     # Export actions
-│   │   ├── settingsController.js   # Settings/preferences sync
-│   │   └── historyController.js    # Translation history
-│   └── utils/
-│       └── messaging.js     # Chrome messaging helpers
-├── options/                 # Options/settings page (HTML + JS)
-├── _locales/                # English and Indonesian messages
-└── styles/                  # CSS stylesheets
-    ├── sidepanel/           # Side panel styles
-    ├── options/             # Options page styles
-    ├── content/             # Content script styles
-    └── shared/              # Shared CSS tokens & components
+├── background/                  # Service worker
+│   ├── main.js                  # Entry: action, context menus, commands, tabs, message router
+│   ├── handlers/                # Message handlers, one map of type → handler per domain
+│   │   ├── translation.js       # TRANSLATE_TEXT/BATCH, cancel, provider tests, page lifecycle events
+│   │   ├── ai.js                # AI analysis, AI_CANCEL, TEST_AI_PROVIDER, Gemini TTS
+│   │   └── library.js           # History, export, API logs
+│   ├── translator.js            # Provider chain, batch + per-item fallback, deadlines, identity results
+│   ├── providers.js             # Google (free/v2), Microsoft, MyMemory, LibreTranslate clients
+│   ├── rateLimiter.js           # Per-provider pacing (waits, never rejects) and failure backoff
+│   ├── aiService.js             # Bounded/chunked analysis, JSON parsing/repair, AI translation, TTS
+│   ├── aiProviders.js           # AI REST clients, timeout/retry/cancellation, normalized errors
+│   ├── settingsCache.js         # API settings cached until chrome.storage changes
+│   ├── apiLog.js                # Recent API activity (debounced persistence)
+│   ├── events.js                # Broadcasts to open extension pages
+│   ├── tabs.js                  # Content-script injection, tab messaging, badge
+│   └── export.js                # Export translations (TXT, PDF via print)
+├── content/                     # Content script
+│   ├── main.js                  # Entry: message handling
+│   ├── translationEngine.js     # Public facade (start/stop/restore/status) used by main.js
+│   ├── translationEngine/
+│   │   ├── session.js           # Sessions with an AbortSignal; isLive() guards every DOM write
+│   │   ├── paragraphMode.js     # Paragraph units near the viewport, retries, mutation tracking
+│   │   ├── fullPageMode.js      # Per-text-node translation, viewport first then prefetch
+│   │   ├── scheduler.js         # Bounded-concurrency queue, priorities, dedupe, cache
+│   │   ├── api.js               # TRANSLATE_BATCH transport (arrays), cancellation
+│   │   ├── markupCodec.js       # <gN>/<xN> placeholder parsing and validation (pure)
+│   │   ├── applyText.js         # Whitespace-preserving per-node writes, tooltip/highlight markers
+│   │   ├── attributeJobs.js     # placeholder / aria-label translation and restore
+│   │   ├── restore.js           # Restores text, attributes and markers
+│   │   ├── settings.js          # Cached translation settings, engine cache key
+│   │   ├── cache.js             # Bounded in-memory LRU translation cache
+│   │   └── batching.js          # Batch limits per engine
+│   ├── dom/
+│   │   ├── filters.js           # Skipped subtrees, translatable text, paragraph-mode exclusions
+│   │   ├── walk.js              # Tree walking incl. open shadow roots
+│   │   ├── blocks.js            # Block host of a text node, paragraph discovery
+│   │   ├── paragraphUnit.js     # Build a paragraph unit / apply its translation to text nodes
+│   │   └── textRegistry.js      # Original vs. written text per node, restore, tooltip source
+│   ├── siteAdapters/            # Site-specific roots/skips (Wikipedia, default); cached per URL
+│   ├── contentExtractor.js      # Block-aware page and selection extraction for AI
+│   ├── quickTranslate.js        # Quick-translate floating widget
+│   ├── tooltip.js               # Hover tooltip with the original text
+│   ├── tts.js                   # Text-to-Speech playback
+│   ├── ui.js                    # Highlight color, notifications
+│   └── translationLifecycle.js  # Payloads for lifecycle events
+├── common/                      # Shared modules
+│   ├── storage.js               # Chrome storage wrappers, shared defaults and API setting keys
+│   ├── contentScript.js         # On-demand content-script injection (background + side panel)
+│   ├── languages.js, i18n.js, history.js, featureFlags.js, runtimeEvents.js
+│   ├── colorSchemes.js, extensionContext.js, themeController.js, geminiTts.js
+├── sidepanel/                   # Side panel UI (views rendered by JS)
+│   ├── main.js, views/, controllers/, utils/messaging.js, utils/buttonLabel.js
+├── options/                     # Options page; options/app.js also drives the side-panel settings form
+├── _locales/                    # English and Indonesian messages
+└── styles/                      # sidepanel/, options/, shared/
+test/                            # node --test suites; test/helpers/domEnv.js sets up jsdom + chrome stubs
 ```
 
 Key files at root:
@@ -87,7 +83,7 @@ Key files at root:
 
 ### Testing in Chrome
 
-Automated tests cover analysis chunking/parsing, provider behavior, secret migration, language aliases, locale parity, and layout-safe DOM replacement. Manual Chrome testing still requires:
+Automated tests (`npm test`, jsdom) cover paragraph units and markup validation, paragraph/full-page modes (stop, restore, language switch, retries), the translation queue, the content↔background message contract, provider fallback and cancellation, AI parsing/timeouts, content extraction, secret migration and locale parity. Manual Chrome testing still requires:
 
 1. Build the extension (`npm run build` or start `npm run dev`)
 2. Open `chrome://extensions`, enable Developer mode
@@ -122,11 +118,10 @@ The `docs/` folder is configured for GitHub Pages via Jekyll (cayman theme). The
 
 `.github/workflows/release.yml` runs on pushes to `main` (excluding `docs/`, `README.md`, `AGENTS.md`, `.gitignore`). It:
 
-1. Auto-bumps the patch version in `manifest.json`
+1. Reads the version from `manifest.json` (it does not bump it)
 2. Installs dependencies and builds the extension
 3. Creates a ZIP of the `build/` folder
-4. Commits the version bump with `[skip ci]`
-5. Creates a GitHub release with the ZIP attached and auto-generated release notes
+4. Creates a GitHub release tagged `v<version>` with the ZIP attached and auto-generated release notes
 
 ### Gotchas
 
@@ -135,7 +130,12 @@ The `docs/` folder is configured for GitHub Pages via Jekyll (cayman theme). The
 - The AI model name is user-configurable in the settings page; do not hardcode model names in `aiService.js`.
 - API keys belong in `chrome.storage.local`; nonsecret preferences remain in `chrome.storage.sync`.
 - LibreTranslate must remain opt-in and request the configured host permission from a user gesture.
-- Full-page translation uses batching to avoid browser lag. Changes to batch size or concurrency in `translationEngine.js` should be tested carefully on large pages.
-- The release workflow auto-bumps the patch version; do not manually bump the version in `manifest.json` before pushing to `main`.
+- Full-page translation uses batching to avoid browser lag. Batch limits and concurrency live in `content/translationEngine/batching.js`; test changes carefully on large pages.
+- Paragraph mode sends each block as one string with `<gN>…</gN>` / `<xN></xN>` placeholders. Applying a result only rewrites or creates text nodes and never moves elements; a result whose tags do not validate falls back to per-node translation for that paragraph.
+- Every DOM write must happen synchronously after an `isLive(session)` check; never reuse a global "stop" flag.
+- Do not use `AbortSignal.any` (no `minimum_chrome_version` is set); link signals manually as in `translator.js`.
+- `fetch` rejects with the abort *reason* (e.g. the string `'timeout'`), not an `AbortError`; classify aborts from your own state, as `aiProviders.js` does.
+- Bump the version yourself before pushing to `main`, in `manifest.json`, `package.json` and `package-lock.json` (`npm version <x.y.z> --no-git-tag-version`, then edit the manifest). The release tag comes from `manifest.json`, so reusing a version collides with an existing tag.
+- AI model defaults, presets and retirement dates live in `src/common/aiModels.js`; update them from the providers' model and deprecation pages, not from memory.
 - Site adapters in `siteAdapters/` handle site-specific DOM quirks. Add new adapters for sites with unusual DOM structures.
 - The side panel HTML is a lean shell; all view content is rendered by JS modules in `sidepanel/views/`. Do not add inline HTML to `sidepanel.html`.

@@ -1,4 +1,5 @@
 import { StorageUtils } from '../common/storage.js';
+import { buildAudioBlob } from './audioFormat.js';
 
 export const TTS = (() => {
   let currentAudio = null;
@@ -124,49 +125,6 @@ export const TTS = (() => {
     });
   }
 
-  function base64ToUint8Array(base64) {
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-
-    return bytes;
-  }
-
-  function writeAscii(view, offset, value) {
-    for (let i = 0; i < value.length; i += 1) {
-      view.setUint8(offset + i, value.charCodeAt(i));
-    }
-  }
-
-  function buildWavBlob(audioBase64, { sampleRate = 24000, channelCount = 1, bitsPerSample = 16 } = {}) {
-    const pcmBytes = base64ToUint8Array(audioBase64);
-    const byteRate = sampleRate * channelCount * (bitsPerSample / 8);
-    const blockAlign = channelCount * (bitsPerSample / 8);
-    const wavBuffer = new ArrayBuffer(44 + pcmBytes.length);
-    const view = new DataView(wavBuffer);
-
-    writeAscii(view, 0, 'RIFF');
-    view.setUint32(4, 36 + pcmBytes.length, true);
-    writeAscii(view, 8, 'WAVE');
-    writeAscii(view, 12, 'fmt ');
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, channelCount, true);
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, byteRate, true);
-    view.setUint16(32, blockAlign, true);
-    view.setUint16(34, bitsPerSample, true);
-    writeAscii(view, 36, 'data');
-    view.setUint32(40, pcmBytes.length, true);
-
-    new Uint8Array(wavBuffer, 44).set(pcmBytes);
-
-    return new Blob([wavBuffer], { type: 'audio/wav' });
-  }
-
   function cleanupCurrentAudio() {
     if (currentAudio) {
       currentAudio.pause();
@@ -236,7 +194,8 @@ export const TTS = (() => {
         return;
       }
 
-      const audioBlob = buildWavBlob(response.audioBase64, {
+      const audioBlob = buildAudioBlob(response.audioBase64, {
+        mimeType: response.mimeType,
         sampleRate: response.sampleRate,
         channelCount: response.channelCount,
         bitsPerSample: response.bitsPerSample
@@ -296,28 +255,10 @@ export const TTS = (() => {
     return audioPlaying || speechSynthesis.speaking;
   }
 
-  function togglePause() {
-    if (currentAudio) {
-      if (currentAudio.paused) {
-        currentAudio.play().catch(() => {});
-      } else {
-        currentAudio.pause();
-      }
-      return;
-    }
-
-    if (speechSynthesis.paused) {
-      speechSynthesis.resume();
-    } else {
-      speechSynthesis.pause();
-    }
-  }
 
   return {
     speak,
     stop,
     isSpeaking,
-    togglePause,
-    getVoices,
   };
 })();

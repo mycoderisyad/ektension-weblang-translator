@@ -22,7 +22,7 @@ export const DefaultAdapter = {
 
   /**
    * Full-page mode should walk the whole page (including doc sidebars implemented as nav).
-   * Paragraph mode skips nav/chrome separately via shouldSkipParagraphHost in textSelector.
+   * Paragraph mode skips nav/chrome separately via isExcludedParagraphRegion in dom/filters.js.
    * @returns {boolean} Always false
    */
   shouldSkipElement() {

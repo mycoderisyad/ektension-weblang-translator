@@ -139,7 +139,7 @@ function apiKeysSection() {
 
           <label>Add Custom Gemini Model
             <div class="model-custom-row">
-              <input type="text" id="geminiCustomModelInput" placeholder="e.g. gemini-2.5-flash-preview" />
+              <input type="text" id="geminiCustomModelInput" placeholder="e.g. gemini-3.8-flash" />
               <button type="button" class="test-btn" id="geminiAddModelBtn">Add</button>
             </div>
           </label>
@@ -195,7 +195,7 @@ function apiKeysSection() {
 
           <label>Add Custom OpenAI Model
             <div class="model-custom-row">
-              <input type="text" id="openaiCustomModelInput" placeholder="e.g. gpt-4.1-mini" />
+              <input type="text" id="openaiCustomModelInput" placeholder="e.g. gpt-6.1-sol" />
               <button type="button" class="test-btn" id="openaiAddModelBtn">Add</button>
             </div>
           </label>

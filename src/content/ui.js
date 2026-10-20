@@ -1,4 +1,5 @@
 import { getColorScheme, getNotificationColor } from '../common/colorSchemes.js';
+import { DEFAULT_SOURCE_LANG, DEFAULT_TARGET_LANG } from '../common/storage.js';
 
 export const UI = (() => {
   function updateTranslationColor(theme) {
@@ -27,36 +28,9 @@ export const UI = (() => {
       try {
         chrome.storage.sync.get(['translationColor', 'sourceLang', 'targetLang'], (data) => resolve(data || {}));
       } catch {
-        resolve({ translationColor: 'default', sourceLang: 'auto', targetLang: 'id' });
+        resolve({ translationColor: 'default', sourceLang: DEFAULT_SOURCE_LANG, targetLang: DEFAULT_TARGET_LANG });
       }
     });
-  }
-
-  async function injectTranslation(element, translation, mode = 'replace') {
-    if (!element || !translation?.trim()) return false;
-    if (mode === 'after') mode = 'replace';
-    return replaceTextPreservingStructure(element, translation);
-  }
-
-  function replaceTextPreservingStructure(element, translation) {
-    const nodes = [];
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
-      acceptNode: (node) => node.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT,
-    });
-    let node = walker.nextNode();
-    while (node) {
-      nodes.push(node);
-      node = walker.nextNode();
-    }
-    if (nodes.length !== 1) return false;
-    if (!element.hasAttribute('data-weblang-original')) element.setAttribute('data-weblang-original', nodes[0].textContent);
-    nodes[0].textContent = translation;
-    element.setAttribute('data-weblang-highlight', 'true');
-    return true;
-  }
-
-  function showProgress() {
-    // Progress is rendered in the side panel through lifecycle events.
   }
 
   function showNotification(message, type = 'info') {
@@ -70,12 +44,8 @@ export const UI = (() => {
   }
 
   return {
-    injectTranslation,
-    replaceTextPreservingStructure,
     updateTranslationColor,
-    showProgress,
     showNotification,
     getUserPreferences,
-    getColorScheme,
   };
 })();

@@ -4,17 +4,7 @@ import {
   GEMINI_TTS_VOICES,
   normalizeGeminiTtsVoice
 } from '../../common/geminiTts.js';
-
-const MODEL_PRESETS = {
-  gemini: ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'],
-  openai: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4.1-nano'],
-  openrouter: [
-    'openai/gpt-4o-mini',
-    'google/gemini-2.5-flash',
-    'anthropic/claude-3-5-haiku',
-    'meta-llama/llama-3.1-8b-instruct:free',
-  ],
-};
+import { MODEL_PRESETS } from '../../common/aiModels.js';
 
 function createModelSelectManager({ selectEl, inputEl, addBtn, presets }) {
   const presetSet = new Set((presets || []).map((value) => value.trim()).filter(Boolean));
@@ -273,11 +263,10 @@ export function createApiSettingsController({ message }) {
     if (geminiKeyInput) geminiKeyInput.value = settings.geminiKey || '';
     if (enableAiServiceInput) enableAiServiceInput.checked = settings.enableAiService !== false;
     if (enableGeminiTtsInput) enableGeminiTtsInput.checked = settings.enableGeminiTts !== false;
-    const migratedGeminiModel = /^gemini-2\.0-/i.test(settings.geminiModel || '') ? '' : (settings.geminiModel || '');
-    geminiModelManager.hydrate(migratedGeminiModel, (settings.geminiModels || []).filter((model) => !/^gemini-2\.0-/i.test(model)));
+    geminiModelManager.hydrate(settings.geminiModel || '', settings.geminiModels || []);
     if (geminiTtsVoiceInput) geminiTtsVoiceInput.value = normalizeGeminiTtsVoice(settings.geminiTtsVoice || DEFAULT_GEMINI_TTS_VOICE);
     if (providerSelect) providerSelect.value = settings.provider || 'google';
-    if (useFreeMode) useFreeMode.checked = !!settings.useFreeMode;
+    if (useFreeMode) useFreeMode.checked = settings.useFreeMode !== false;
     if (translationEngineInput) translationEngineInput.value = settings.translationEngine || 'default';
     if (quickTranslateEnabled) quickTranslateEnabled.checked = settings.quickTranslateEnabled !== false;
     if (openaiKeyInput) openaiKeyInput.value = settings.openaiKey || '';

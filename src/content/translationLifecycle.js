@@ -6,14 +6,7 @@ export function getWordCount(texts = []) {
     .filter(Boolean).length;
 }
 
-export function createTranslationLifecycle({
-  notifyBackground,
-  getTranslationData,
-}) {
-  function stopCompletionMonitor() {
-    // Lifecycle is event-driven. Kept for compatibility with existing callers.
-  }
-
+export function createTranslationLifecycle({ getTranslationData }) {
   function buildTranslationPayload(basePayload) {
     const data = getTranslationData();
     return {
@@ -23,13 +16,5 @@ export function createTranslationLifecycle({
     };
   }
 
-  function startCompletionMonitor(startedPayload) {
-    return notifyBackground('PAGE_TRANSLATION_ACTIVE', buildTranslationPayload(startedPayload));
-  }
-
-  return {
-    buildTranslationPayload,
-    startCompletionMonitor,
-    stopCompletionMonitor,
-  };
+  return { buildTranslationPayload };
 }

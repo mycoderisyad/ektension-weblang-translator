@@ -1,6 +1,7 @@
 // Puts the page back the way it was before translation.
 
 import { restoreAllText } from '../dom/textRegistry.js';
+import { removeAllTranslationBlocks } from '../dom/translationBlock.js';
 import { restoreAttributes } from './attributeJobs.js';
 import { HIGHLIGHT_ATTR, TOOLTIP_ATTR } from './applyText.js';
 
@@ -18,6 +19,7 @@ const MARKER_ATTRIBUTES = [
 export function restoreAll(root = document) {
   restoreAllText();
   restoreAttributes(root);
+  removeAllTranslationBlocks();
   root.querySelectorAll('.weblang-translation').forEach((element) => element.remove());
   const selector = MARKER_ATTRIBUTES.map((name) => `[${name}]`).join(',');
   root.querySelectorAll(selector).forEach((element) => {

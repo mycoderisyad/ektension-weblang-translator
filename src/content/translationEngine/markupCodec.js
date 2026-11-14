@@ -16,6 +16,11 @@ export function containsPlaceholderLikeText(text) {
   return TAG_RE.test(String(text || ''));
 }
 
+/** Removes every placeholder tag, keeping the text between them. */
+export function stripPlaceholders(text) {
+  return String(text || '').replace(TAG_RE, '');
+}
+
 export function openTag(kind, id) {
   return kind === 'x' ? `<x${id}></x${id}>` : `<g${id}>`;
 }

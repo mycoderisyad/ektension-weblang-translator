@@ -74,6 +74,7 @@ export function createSettingsController({ sendToContent, sendToBackground, ensu
       'translationEngine',
       'quickTranslateEnabled',
       'showOriginalOnHover',
+      'paragraphBilingual',
       'translationColor',
       'provider',
       'useFreeMode',
@@ -100,6 +101,8 @@ export function createSettingsController({ sendToContent, sendToBackground, ensu
 
     const tooltipSwitch = document.getElementById('tooltipSwitch');
     if (tooltipSwitch) tooltipSwitch.checked = prefs.showOriginalOnHover !== false;
+    const bilingualSwitch = document.getElementById('bilingualSwitch');
+    if (bilingualSwitch) bilingualSwitch.checked = prefs.paragraphBilingual !== false;
 
     const color = prefs.translationColor || 'default';
     const colorRadio = document.querySelector(`input[name="translationColor"][value="${color}"]`);
@@ -217,6 +220,12 @@ export function createSettingsController({ sendToContent, sendToBackground, ensu
         }
       });
     }
+
+    // Applies to the next translation of the page.
+    const bilingualSwitch = document.getElementById('bilingualSwitch');
+    bilingualSwitch?.addEventListener('change', () => {
+      StorageUtils.set({ paragraphBilingual: bilingualSwitch.checked });
+    });
 
     if (autoHistorySwitch) {
       autoHistorySwitch.addEventListener('change', async () => {

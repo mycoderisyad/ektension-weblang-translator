@@ -1,7 +1,7 @@
 /* ─── Button Row Layout ─────────────────────────────── */
 .button-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.9fr) minmax(0, 0.9fr);
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
   gap: var(--sp-2);
   margin-top: var(--sp-3);
   margin-bottom: 2px;
@@ -128,3 +128,45 @@
 }
 
 .btn-text:hover { background: var(--surface-muted); color: var(--text-primary); }
+
+/* ─── Translation progress (under the Translate button) ─── */
+.mode-hint {
+  margin: -4px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.mode-hint:empty { display: none; }
+
+.translate-progress { margin: var(--sp-2) 0; }
+.translate-progress[hidden] { display: none; }
+.translate-progress__track {
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+.translate-progress__bar {
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: var(--color-primary);
+  transition: width var(--transition-fast);
+}
+.translate-progress.is-done .translate-progress__bar { background: var(--color-success); }
+.translate-progress.is-indeterminate .translate-progress__bar {
+  width: 35% !important;
+  animation: progress-slide 1.1s ease-in-out infinite alternate;
+}
+@keyframes progress-slide { from { margin-left: 0; } to { margin-left: 65%; } }
+.translate-progress__copy {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-top: 5px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+.translate-progress__copy span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.translate-progress__copy span:last-child { flex: 0 0 auto; font-variant-numeric: tabular-nums; }

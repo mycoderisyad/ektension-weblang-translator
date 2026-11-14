@@ -69,26 +69,51 @@ export const TranslateProvider = (() => {
 
   // ── Google free endpoints ───────────────────────────────────────
 
-  async function googleFree(text, from, to, { signal } = {}) {
+  // Web clients accepted by the free endpoints (both answer in the same
+  // format). When Google blocks one, requests move on to the next and stay
+  // there until that one fails too.
+  const GOOGLE_CLIENTS = ['gtx', 'dict-chrome-ex'];
+  let googleClientIndex = 0;
+
+  /**
+   * Runs `attempt(client)` with the current client, then with the others.
+   * `attempt` resolves null when the client was refused.
+   */
+  async function withGoogleClient(attempt, signal) {
+    for (let offset = 0; offset < GOOGLE_CLIENTS.length; offset++) {
+      if (signal?.aborted) return null;
+      const index = (googleClientIndex + offset) % GOOGLE_CLIENTS.length;
+      const result = await attempt(GOOGLE_CLIENTS[index]);
+      if (result) {
+        googleClientIndex = index;
+        return result;
+      }
+    }
+    return null;
+  }
+
+  function googleFree(text, from, to, { signal } = {}) {
     const endpoints = [
       'https://translate.googleapis.com/translate_a/single',
       'https://clients5.google.com/translate_a/single',
       'https://translate.google.com/translate_a/single',
     ];
-    for (const endpoint of endpoints) {
-      if (signal?.aborted) return null;
-      try {
-        const params = new URLSearchParams({ client: 'gtx', sl: from === 'auto' ? 'auto' : from, tl: to, dt: 't', q: text });
-        const data = await fetchJson(`${endpoint}?${params.toString()}`, { method: 'GET' }, signal);
-        const translatedText = Array.isArray(data?.[0]) ? data[0].map((item) => item?.[0] || '').join('') : '';
-        if (translatedText.trim()) {
-          return { text: translatedText.trim(), detectedLang: data?.[2] || from, usedService: 'GOOGLEFREE' };
+    return withGoogleClient(async (client) => {
+      for (const endpoint of endpoints) {
+        if (signal?.aborted) return null;
+        try {
+          const params = new URLSearchParams({ client, sl: from === 'auto' ? 'auto' : from, tl: to, dt: 't', q: text });
+          const data = await fetchJson(`${endpoint}?${params.toString()}`, { method: 'GET' }, signal);
+          const translatedText = Array.isArray(data?.[0]) ? data[0].map((item) => item?.[0] || '').join('') : '';
+          if (translatedText.trim()) {
+            return { text: translatedText.trim(), detectedLang: data?.[2] || from, usedService: 'GOOGLEFREE' };
+          }
+        } catch {
+          // Try the next endpoint.
         }
-      } catch {
-        // Try the next endpoint.
       }
-    }
-    return null;
+      return null;
+    }, signal);
   }
 
   /**
@@ -97,7 +122,11 @@ export const TranslateProvider = (() => {
    * `format=html` lowers quality and moves spaces into the tags.
    * Response shapes: `[[text, lang], …]` with sl=auto, `[text, …]` otherwise.
    */
-  async function googleFreeBatch(texts, from, to, { signal } = {}) {
+  function googleFreeBatch(texts, from, to, { signal } = {}) {
+    return withGoogleClient((client) => googleFreeBatchWith(client, texts, from, to, signal), signal);
+  }
+
+  async function googleFreeBatchWith(client, texts, from, to, signal) {
     const endpoints = [
       'https://translate.googleapis.com/translate_a/t',
       'https://clients5.google.com/translate_a/t',
@@ -106,7 +135,7 @@ export const TranslateProvider = (() => {
     for (const endpoint of endpoints) {
       if (signal?.aborted) return null;
       try {
-        const query = new URLSearchParams({ client: 'gtx', sl: from === 'auto' ? 'auto' : from, tl: to });
+        const query = new URLSearchParams({ client, sl: from === 'auto' ? 'auto' : from, tl: to });
         const data = await fetchJson(`${endpoint}?${query.toString()}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

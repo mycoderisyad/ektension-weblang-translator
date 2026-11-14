@@ -7,6 +7,7 @@ import { RuntimeEvents } from '../../common/runtimeEvents.js';
 import { UniversalTranslator } from '../translator.js';
 import { TranslateProvider } from '../providers.js';
 import { addApiLog } from '../apiLog.js';
+import { cacheScopeOf, getCachedTranslations, storeTranslations } from '../translationCache.js';
 import { broadcastRuntimeEvent } from '../events.js';
 import { clearBadge, setBadge } from '../tabs.js';
 
@@ -64,21 +65,34 @@ export const translationHandlers = {
     if (!texts.length) return { success: false, error: 'No texts to translate', translations: [] };
 
     const settings = engineSettings(await getSettings(), message.engine);
+    const format = message.format === 'markup' ? 'markup' : 'text';
     const key = `${sender?.tab?.id ?? 'x'}:${message.requestId || Date.now()}`;
     const controller = new AbortController();
     batchControllers.set(key, controller);
     try {
-      const translations = await UniversalTranslator.translateBatch({
-        texts,
+      // Text seen earlier in this browser session (page reloads, history
+      // auto-translate) is answered without a provider request.
+      const scope = cacheScopeOf(settings, { from: message.from, to: message.to, format });
+      const translations = await getCachedTranslations(scope, texts);
+      const missing = translations.map((value, index) => (value === null ? index : -1)).filter((index) => index >= 0);
+      if (!missing.length) return { success: true, translations, cached: true };
+
+      const missingTexts = missing.map((index) => texts[index]);
+      const fetched = await UniversalTranslator.translateBatch({
+        texts: missingTexts,
         from: message.from,
         to: message.to,
-        format: message.format === 'markup' ? 'markup' : 'text',
+        format,
         provider: settings.provider || 'google',
         apiKeys: settings,
         useFreeMode: isFreeModeEnabled(settings),
         signal: controller.signal,
       });
       if (controller.signal.aborted) return { success: false, cancelled: true, translations: texts.map(() => null) };
+      missing.forEach((index, position) => {
+        translations[index] = fetched[position] ?? null;
+      });
+      await storeTranslations(scope, missingTexts, fetched);
       const success = translations.some((value) => value !== null);
       addApiLog({
         type: 'TRANSLATE_BATCH',

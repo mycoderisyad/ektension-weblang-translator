@@ -30,12 +30,46 @@ function updateTranslateButton(state = 'idle') {
 }
 
 function setControlsDisabled(disabled) {
-  ['mode', 'homeTranslationEngine', 'sourceLang', 'targetLang', 'cleanupBtn', 'restoreBtn'].forEach((id) => {
+  ['mode', 'homeTranslationEngine', 'sourceLang', 'targetLang', 'restoreBtn'].forEach((id) => {
     const element = document.getElementById(id);
     if (element) {
       element.disabled = disabled;
     }
   });
+}
+
+const MODE_HINTS = {
+  paragraph: ['modeHintParagraph', 'Keeps the original text and adds the translation below each paragraph.'],
+  paragraphReplace: ['modeHintParagraphReplace', 'Replaces the text of each paragraph in the main content.'],
+  fullpage: ['modeHintFullPage', 'Replaces the text of the whole page, including menus and buttons.'],
+};
+
+function updateModeHint() {
+  const hint = document.getElementById('modeHint');
+  if (!hint) return;
+  const mode = document.getElementById('mode')?.value || 'paragraph';
+  const bilingualSwitch = document.getElementById('bilingualSwitch');
+  // The switch only affects paragraph mode.
+  if (bilingualSwitch) bilingualSwitch.disabled = mode !== 'paragraph';
+  const variant = mode === 'paragraph' && bilingualSwitch && !bilingualSwitch.checked ? 'paragraphReplace' : mode;
+  const [key, fallback] = MODE_HINTS[variant] || MODE_HINTS.paragraph;
+  hint.textContent = t(key, fallback);
+}
+
+/** Progress shown right under the Translate button. */
+function updateProgress({ active, current = 0, total = 0, message = '' }) {
+  const box = document.getElementById('translateProgress');
+  if (!box) return;
+  box.hidden = !active;
+  if (!active) return;
+  const done = total > 0 && current >= total;
+  const ratio = total > 0 ? Math.min(1, current / total) : 0;
+  const bar = document.getElementById('translateProgressBar');
+  bar.style.width = `${Math.round(ratio * 100)}%`;
+  box.classList.toggle('is-indeterminate', total === 0);
+  box.classList.toggle('is-done', done);
+  document.getElementById('translateProgressText').textContent = message;
+  document.getElementById('translateProgressCount').textContent = total > 0 ? `${current}/${total}` : '';
 }
 
 export function createTranslateController({
@@ -64,6 +98,7 @@ export function createTranslateController({
     translateState = nextState;
     updateTranslateButton(nextState);
     setControlsDisabled(nextState !== 'idle');
+    if (nextState === 'idle') updateProgress({ active: false });
   }
 
   async function getSessionTabId() {
@@ -127,6 +162,10 @@ export function createTranslateController({
       }
 
       applyUiState(isStopping ? 'stopping' : isTranslating ? 'translating' : 'idle');
+      if (isTranslating) {
+        const progress = response?.data?.progress || {};
+        updateProgress({ active: true, current: progress.current, total: progress.total, message: progressMessage });
+      }
 
       if (progressMessage) {
         setStatus(progressMessage);
@@ -196,6 +235,7 @@ export function createTranslateController({
 
     applyUiState('translating');
     setStatus('Starting translation...');
+    updateProgress({ active: true, message: 'Starting translation...' });
 
     const result = await sendToContent({
       type: 'TRANSLATE_PAGE',
@@ -275,7 +315,9 @@ export function createTranslateController({
   function bind() {
     document.getElementById('translateBtn')?.addEventListener('click', onTranslateClick);
     document.getElementById('restoreBtn')?.addEventListener('click', restoreOriginal);
-    document.getElementById('cleanupBtn')?.addEventListener('click', restoreOriginal);
+    document.getElementById('mode')?.addEventListener('change', updateModeHint);
+    document.getElementById('bilingualSwitch')?.addEventListener('change', updateModeHint);
+    updateModeHint();
 
     checkTranslationStatus();
     chrome.runtime.onMessage.addListener((message) => {
@@ -298,6 +340,9 @@ export function createTranslateController({
         const current = Number(message.current) || 0;
         const progress = total > 0 ? ` (${current}/${total})` : '';
         setStatus(`${message.message || 'Translating...'}${progress}`);
+        if (translateState !== 'idle') {
+          updateProgress({ active: true, current, total, message: message.message || 'Translating...' });
+        }
       }
 
       if (message?.type === RuntimeEvents.PAGE_TRANSLATION_FINISHED) {

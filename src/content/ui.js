@@ -1,13 +1,20 @@
 import { getColorScheme, getNotificationColor } from '../common/colorSchemes.js';
 import { DEFAULT_SOURCE_LANG, DEFAULT_TARGET_LANG } from '../common/storage.js';
 
+function hexToRgba(hex, alpha) {
+  const value = parseInt(String(hex).replace('#', ''), 16);
+  return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
+}
+
 export const UI = (() => {
   function updateTranslationColor(theme) {
     const apply = (selectedTheme) => {
       const scheme = getColorScheme(selectedTheme || 'default');
       const styleId = 'weblang-translation-color-override';
       let styleTag = document.getElementById(styleId);
-      const css = `[data-weblang-highlight="true"]{background-color:${scheme.bg} !important;box-decoration-break:clone;-webkit-box-decoration-break:clone;}`;
+      // A translucent tint keeps the page's own text colour readable on
+      // both light and dark sites.
+      const css = `[data-weblang-highlight="true"]{background-color:${hexToRgba(scheme.bg, 0.5)} !important;border-radius:3px;padding:0.05em 0.15em;box-decoration-break:clone;-webkit-box-decoration-break:clone;}`;
       if (!styleTag) {
         styleTag = document.createElement('style');
         styleTag.id = styleId;

@@ -46,6 +46,8 @@ function translationSection() {
         </div>
       </div>
 
+      <p id="modeHint" class="mode-hint" aria-live="polite"></p>
+
       <div class="button-row">
         <button id="translateBtn" class="btn-primary">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
@@ -53,14 +55,6 @@ function translationSection() {
             <polyline points="8 6 2 12 8 18"></polyline>
           </svg>
           <span data-i18n="translateAction">Translate</span>
-        </button>
-        <button id="cleanupBtn" class="btn-secondary">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-            <path d="M3 6h18"></path>
-            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path>
-            <path d="M8 6V4c0-1 1-2 2-2h4c0 1 1 2 2 2v2"></path>
-          </svg>
-          <span data-i18n="cleanTranslation">Clean</span>
         </button>
         <button id="restoreBtn" class="btn-secondary">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor">
@@ -71,8 +65,27 @@ function translationSection() {
         </button>
       </div>
 
-      <!-- Quick Translate Switch -->
+      <div id="translateProgress" class="translate-progress" role="status" aria-live="polite" hidden>
+        <div class="translate-progress__track"><div id="translateProgressBar" class="translate-progress__bar"></div></div>
+        <div class="translate-progress__copy">
+          <span id="translateProgressText"></span>
+          <span id="translateProgressCount"></span>
+        </div>
+      </div>
+
       <label class="switch-control switch-inline">
+        <input type="checkbox" id="bilingualSwitch" />
+        <span class="switch-control__body">
+          <strong data-i18n="bilingualTitle">Keep original text</strong>
+          <small data-i18n="bilingualHint">Paragraph mode: show the translation below each paragraph instead of replacing it.</small>
+        </span>
+        <span class="switch-control__ui" aria-hidden="true">
+          <span class="switch-control__track"><span class="switch-control__thumb"></span></span>
+        </span>
+      </label>
+
+      <!-- Quick Translate Switch -->
+      <label class="switch-control switch-inline" style="margin-top: 6px">
         <input type="checkbox" id="qtSwitch" />
         <span class="switch-control__body">
           <strong>Quick translate</strong>
@@ -87,7 +100,7 @@ function translationSection() {
         <input type="checkbox" id="tooltipSwitch" />
         <span class="switch-control__body">
           <strong>Show original text on hover</strong>
-          <small>Reveal source text when pointer is over translated content.</small>
+          <small>Reveal source text when pointer is over text that was replaced.</small>
         </span>
         <span class="switch-control__ui" aria-hidden="true">
           <span class="switch-control__track"><span class="switch-control__thumb"></span></span>

@@ -123,6 +123,12 @@ export function createTranslationQueue(session, { onResult, limits, request = re
       queues[priority === 'low' ? 'low' : 'high'].push(job);
       schedulePump();
     },
+    /** Moves waiting low-priority jobs that match `predicate` to the front queue. */
+    promote(predicate) {
+      const keep = [];
+      for (const job of queues.low) (predicate(job) ? queues.high : keep).push(job);
+      queues.low = keep;
+    },
     clear() {
       queues.high.length = 0;
       queues.low.length = 0;

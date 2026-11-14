@@ -10,6 +10,7 @@ const SETTING_KEYS = [
   'openaiModel',
   'openrouterModel',
   'showOriginalOnHover',
+  'paragraphBilingual',
 ];
 
 let cached = null;

@@ -4,7 +4,7 @@
 // never moved, cloned or replaced, so links, listeners and framework
 // references survive.
 
-import { isSkippedElement, isTranslatableText } from './filters.js';
+import { isOwnUiElement, isSkippedElement, isTranslatableText } from './filters.js';
 import { isAtomicInline, isBlockHost } from './blocks.js';
 import { sourceOf, writeText, trackCreatedNode, isTranslatedNode } from './textRegistry.js';
 import {
@@ -84,7 +84,8 @@ export function buildParagraphUnit(host, {
         rawText += text;
         continue;
       }
-      if (child.nodeType !== 1) continue;
+      // Our own translation block is not part of the paragraph.
+      if (child.nodeType !== 1 || isOwnUiElement(child)) continue;
       container.items.push(slot, buildTag(child));
       slot = newSlot();
     }

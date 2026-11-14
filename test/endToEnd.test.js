@@ -68,14 +68,17 @@ test('paragraph translation runs through the real background handlers', async ()
     await flush(20);
     assert.equal(requests.length, 1);
     assert.deepEqual(requests[0].texts, ['Read <g1>the docs</g1> now.', 'Plain sentence here.']);
-    assert.equal(document.getElementById('a').innerHTML, 'Baca <a href="#docs">dokumennya</a> sekarang.');
-    assert.equal(document.getElementById('b').textContent, 'Kalimat biasa di sini.');
+    // Bilingual: the original stays and the translation follows it.
+    const blockA = document.querySelector('#a > .weblang-translation');
+    assert.equal(document.getElementById('a').firstChild.data, 'Read ');
+    assert.equal(blockA.firstChild.innerHTML, 'Baca <a href="#docs">dokumennya</a> sekarang.');
+    assert.equal(document.getElementById('b').textContent, 'Plain sentence here.Kalimat biasa di sini.');
     assert.deepEqual(progress.at(-1), [2, 2]);
     assert.equal(TranslationEngine.getTranslationData().translatedTexts.length, 2);
 
     TranslationEngine.stopTranslation();
     assert.equal(TranslationEngine.isTranslating(), false);
-    assert.equal(document.getElementById('b').textContent, 'Kalimat biasa di sini.', 'stop keeps translations');
+    assert.ok(document.querySelector('#b > .weblang-translation'), 'stop keeps translations');
 
     TranslationEngine.restoreOriginalText();
     assert.equal(document.getElementById('a').innerHTML, 'Read <a href="#docs">the docs</a> now.');

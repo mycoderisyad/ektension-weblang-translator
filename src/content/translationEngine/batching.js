@@ -1,6 +1,8 @@
 // Batch size limits per engine.
 
-export const DEFAULT_BATCH_LIMITS = Object.freeze({ maxChars: 3500, maxItems: 40, concurrency: 3 });
+// One translate_a/t request carries up to 5000 characters; larger requests
+// answer in about the same time as small ones, so fewer round trips win.
+export const DEFAULT_BATCH_LIMITS = Object.freeze({ maxChars: 5000, maxItems: 60, concurrency: 3 });
 export const AI_BATCH_LIMITS = Object.freeze({ maxChars: 6000, maxItems: 18, concurrency: 1 });
 
 // Rough per-item cost of the request framing (JSON quoting, form fields).

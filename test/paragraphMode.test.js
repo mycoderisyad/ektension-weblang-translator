@@ -20,18 +20,23 @@ function deferredRequests() {
   return { calls, request };
 }
 
-function startMode(targetLang, request, extra = {}) {
+function startMode(targetLang, request, { settings = {}, ...extra } = {}) {
   const session = createSession({
     mode: 'paragraph',
     sourceLang: 'en',
     targetLang,
-    settings: { translationEngine: 'default', provider: `test-${Math.random()}` },
+    settings: { translationEngine: 'default', provider: `test-${Math.random()}`, ...settings },
   });
   setActiveSession(session);
-  const mode = createParagraphMode(session, { request, ...extra });
+  const mode = createParagraphMode(session, { request, prefetchDelayMs: null, ...extra });
   session.addCleanup(() => mode.stop());
   const found = mode.start();
   return { session, mode, found };
+}
+
+/** Text of the translation block added below a paragraph ('' when none). */
+function translationOf(document, id) {
+  return document.querySelector(`#${id} > .weblang-translation`)?.textContent ?? '';
 }
 
 function stop(session) {
@@ -51,16 +56,28 @@ test('each paragraph is sent once as a whole unit with its link kept', async () 
   assert.deepEqual(calls[0].texts, ['Read <g1>the docs</g1> now.', 'Second paragraph here.']);
   assert.equal(calls[0].options.format, 'markup');
 
+  const before = document.getElementById('a').innerHTML;
   const link = document.querySelector('#a a');
   calls[0].resolve(['Baca <g1>dokumentasinya</g1> sekarang.', 'Paragraf kedua di sini.']);
   await flush();
-  assert.equal(document.getElementById('a').textContent, 'Baca dokumentasinya sekarang.');
+
+  // The original paragraph is untouched; the translation sits below it.
+  const block = document.querySelector('#a > .weblang-translation');
+  assert.equal(document.getElementById('a').lastElementChild, block);
   assert.equal(document.querySelector('#a a'), link);
-  assert.equal(document.getElementById('b').textContent, 'Paragraf kedua di sini.');
-  assert.equal(document.getElementById('a').getAttribute('data-weblang-highlight'), 'true');
+  assert.equal(block.previousSibling.data, ' now.');
+  assert.equal(block.textContent, 'Baca dokumentasinya sekarang.');
+  assert.equal(block.querySelector('a').getAttribute('href'), '#x');
+  assert.equal(block.style.display, 'block');
+  assert.equal(block.firstChild.getAttribute('data-weblang-highlight'), 'true');
+  assert.equal(translationOf(document, 'b'), 'Paragraf kedua di sini.');
+  assert.equal(document.getElementById('b').firstChild.data, 'Second paragraph here.');
   assert.equal(session.data.translatedTexts.length, 2);
+
   stop(session);
   restoreAll();
+  assert.equal(document.getElementById('a').innerHTML, before);
+  assert.equal(document.querySelector('.weblang-translation'), null);
 });
 
 test('results that arrive after Stop are never written', async () => {
@@ -109,27 +126,169 @@ test('switching language mid-flight only applies the new language', async () => 
   second.calls[0].resolve(['今すぐ<g1>ドキュメント</g1>を読む。', '二番目の段落。']);
   first.calls[0].resolve(['Baca <g1>dokumen</g1>.', 'Kedua.']);
   await flush();
-  assert.equal(document.getElementById('a').textContent, '今すぐドキュメントを読む。');
-  assert.equal(document.getElementById('b').textContent, '二番目の段落。');
+  assert.equal(translationOf(document, 'a'), '今すぐドキュメントを読む。');
+  assert.equal(translationOf(document, 'b'), '二番目の段落。');
+  assert.equal(document.querySelectorAll('.weblang-translation').length, 2);
   stop(jaSession);
   restoreAll();
 });
 
-test('a broken markup reply falls back to per-node translation', async () => {
+test('a broken markup reply is shown as plain text without a second request', async () => {
   const { document, io } = setupDom('<main><p id="a">Read <a href="#x">the docs</a> now.</p></main>');
   const { calls, request } = deferredRequests();
   const { session } = startMode('id', request);
   io.trigger();
   await flush();
 
-  calls[0].resolve(['Baca dokumen sekarang.']); // tags dropped by the provider
+  calls[0].resolve(['Baca <g1>dokumen sekarang.']); // unclosed tag from the provider
+  await flush(50);
+  assert.equal(calls.length, 1);
+  const block = document.querySelector('#a > .weblang-translation');
+  assert.equal(block.textContent, 'Baca dokumen sekarang.');
+  assert.equal(block.querySelector('a'), null);
+  assert.equal(document.querySelector('#a a').textContent, 'the docs');
+  stop(session);
+  restoreAll();
+});
+
+test('with bilingual display off, paragraphs are replaced in place and tinted', async () => {
+  const { document, io } = setupDom(ARTICLE);
+  const { calls, request } = deferredRequests();
+  const { session } = startMode('id', request, { settings: { paragraphBilingual: false } });
+  io.trigger();
+  await flush();
+  const link = document.querySelector('#a a');
+  calls[0].resolve(['Baca <g1>dokumentasinya</g1> sekarang.', 'Paragraf kedua di sini.']);
+  await flush();
+
+  assert.equal(document.getElementById('a').innerHTML, 'Baca <a href="#x">dokumentasinya</a> sekarang.');
+  assert.equal(document.querySelector('#a a'), link);
+  assert.equal(document.getElementById('b').textContent, 'Paragraf kedua di sini.');
+  assert.equal(document.querySelector('.weblang-translation'), null);
+  assert.equal(document.getElementById('a').getAttribute('data-weblang-highlight'), 'true');
+  stop(session);
+  restoreAll();
+  assert.equal(document.getElementById('a').textContent, 'Read the docs now.');
+});
+
+test('short link and button labels are translated in place', async () => {
+  const { document, io } = setupDom(`
+    <main>
+      <div id="row"><a href="#p">View projects</a> <a href="#c">Contact me</a></div>
+      <button id="btn"><div id="label">Send message</div></button>
+    </main>`);
+  const { calls, request } = deferredRequests();
+  const { session } = startMode('id', request);
+  io.trigger();
+  await flush();
+  assert.deepEqual(calls[0].texts, ['<g1>View projects</g1> <g2>Contact me</g2>', 'Send message']);
+
+  calls[0].resolve(['<g1>Lihat proyek</g1> <g2>Hubungi saya</g2>', 'Kirim pesan']);
+  await flush();
+  assert.equal(document.getElementById('row').innerHTML, '<a href="#p">Lihat proyek</a> <a href="#c">Hubungi saya</a>');
+  assert.equal(document.getElementById('label').textContent, 'Kirim pesan');
+  assert.equal(document.querySelector('.weblang-translation'), null);
+  assert.ok(document.getElementById('row').hasAttribute('data-weblang-tooltip'));
+  assert.equal(document.getElementById('row').hasAttribute('data-weblang-highlight'), false);
+
+  stop(session);
+  restoreAll();
+  assert.equal(document.getElementById('row').textContent, 'View projects Contact me');
+  assert.equal(document.getElementById('label').textContent, 'Send message');
+});
+
+test('in-place hosts fall back to per-node translation when the markup breaks', async () => {
+  const { document, io } = setupDom('<main><div id="row"><a href="#p">View projects</a> <a href="#c">Contact me</a></div></main>');
+  const { calls, request } = deferredRequests();
+  const { session } = startMode('id', request);
+  io.trigger();
+  await flush();
+
+  calls[0].resolve(['Lihat proyek Hubungi saya']); // tags dropped by the provider
   await flush();
   assert.equal(calls.length, 2);
-  assert.deepEqual(calls[1].texts, ['Read', 'the docs', 'now.']);
+  assert.deepEqual(calls[1].texts, ['View projects', 'Contact me']);
   assert.equal(calls[1].options.format, 'text');
-  calls[1].resolve(['Baca', 'dokumen', 'sekarang.']);
+  calls[1].resolve(['Lihat proyek', 'Hubungi saya']);
   await flush();
-  assert.equal(document.getElementById('a').innerHTML, 'Baca <a href="#x">dokumen</a> sekarang.');
+  assert.equal(document.getElementById('row').innerHTML, '<a href="#p">Lihat proyek</a> <a href="#c">Hubungi saya</a>');
+  stop(session);
+  restoreAll();
+});
+
+test('the translation goes right after the paragraph text, before a nested list', async () => {
+  const { document, io } = setupDom(`
+    <main><ul>
+      <li id="item">Parent item text<ul><li id="child">Child item text</li></ul></li>
+    </ul></main>`);
+  const { calls, request } = deferredRequests();
+  const { session } = startMode('id', request);
+  io.trigger();
+  await flush();
+  assert.deepEqual(calls[0].texts, ['Parent item text', 'Child item text']);
+
+  calls[0].resolve(['Teks item induk', 'Teks item anak']);
+  await flush();
+  const item = document.getElementById('item');
+  assert.equal(item.childNodes[1].className, 'weblang-translation');
+  assert.equal(item.childNodes[1].textContent, 'Teks item induk');
+  assert.equal(item.childNodes[2].localName, 'ul');
+  assert.equal(translationOf(document, 'child'), 'Teks item anak');
+  stop(session);
+  restoreAll();
+});
+
+test('inline code and line breaks are copied into the translation', async () => {
+  const { document, io } = setupDom('<main><p id="a">Run <code id="c">npm test</code> first.<br>Then build it.</p></main>');
+  const { calls, request } = deferredRequests();
+  const { session } = startMode('id', request);
+  io.trigger();
+  await flush();
+  assert.deepEqual(calls[0].texts, ['Run <x1></x1> first.<x2></x2>Then build it.']);
+
+  calls[0].resolve(['Jalankan <x1></x1> dulu.<x2></x2>Lalu build.']);
+  await flush();
+  const inner = document.querySelector('#a > .weblang-translation').firstChild;
+  assert.equal(inner.innerHTML, 'Jalankan <code>npm test</code> dulu.<br>Lalu build.');
+  assert.equal(document.querySelectorAll('#c').length, 1, 'ids are not duplicated');
+  stop(session);
+  restoreAll();
+});
+
+test('paragraphs outside the viewport are prefetched in the background', async () => {
+  const { document } = setupDom(ARTICLE);
+  const { calls, request } = deferredRequests();
+  const { session } = startMode('id', request, { prefetchDelayMs: 10 });
+  await flush(5);
+  assert.equal(calls.length, 0, 'nothing is requested before the delay');
+
+  await flush(40); // the observer never fires in this test
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].texts.length, 2);
+  calls[0].resolve(['Baca <g1>dokumen</g1> sekarang.', 'Paragraf kedua.']);
+  await flush();
+  assert.equal(translationOf(document, 'b'), 'Paragraf kedua.');
+  assert.deepEqual([session.data.progress.current, session.data.progress.total], [2, 2]);
+  stop(session);
+  restoreAll();
+});
+
+test('a block the page drops on re-render is added again', async () => {
+  const { document, io } = setupDom('<main><p id="a">First sentence.</p></main>');
+  const { calls, request } = deferredRequests();
+  const { session } = startMode('id', request);
+  io.trigger();
+  await flush();
+  calls[0].resolve(['Kalimat pertama.']);
+  await flush();
+
+  document.querySelector('#a > .weblang-translation').remove(); // framework re-render
+  await flush(300);
+  io.trigger();
+  await flush(20);
+  assert.equal(calls.length, 1, 'served from the cache');
+  assert.equal(translationOf(document, 'a'), 'Kalimat pertama.');
+  assert.equal(session.data.translatedTexts.length, 2);
   stop(session);
   restoreAll();
 });
@@ -227,7 +386,7 @@ test('a paragraph hidden when it scrolls in is translated once it becomes visibl
   assert.equal(calls.length, 1);
   calls[0].resolve(['Teks yang muncul.']);
   await flush();
-  assert.equal(document.getElementById('a').textContent, 'Teks yang muncul.');
+  assert.equal(translationOf(document, 'a'), 'Teks yang muncul.');
   stop(session);
   restoreAll();
 });

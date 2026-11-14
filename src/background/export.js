@@ -1,4 +1,9 @@
+import { LANGUAGES } from '../common/languages.js';
+
 const ALLOWED_EXPORT_TYPES = new Set(['txt', 'pdf']);
+const BRAND = 'WebLang Translator';
+export const PRINT_PAGE = 'export/print.html';
+const PRINT_JOB_PREFIX = 'printJob:';
 
 function esc(str) {
   return String(str)
@@ -17,20 +22,41 @@ function toBase64DataUrl(text, mime = 'text/plain') {
   return `data:${mime};base64,${btoa(unescape(encodeURIComponent(text)))}`;
 }
 
-/** Remove duplicate original+translated pairs, preserving order. */
-function deduplicatePairs(originals, translations) {
-  const seen = new Set();
-  const uniqueOrig = [];
-  const uniqueTrans = [];
-  for (let i = 0; i < originals.length; i++) {
-    const key = `${originals[i]}\x00${translations[i]}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      uniqueOrig.push(originals[i]);
-      uniqueTrans.push(translations[i]);
-    }
+function languageLabel(code, fallback) {
+  const value = code || fallback;
+  if (value === 'auto') return 'Auto-detect';
+  return LANGUAGES.find((language) => language.code === value)?.name || String(value).toUpperCase();
+}
+
+function hostOf(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
   }
-  return { originals: uniqueOrig, translations: uniqueTrans };
+}
+
+const normalize = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
+const foldKey = (text) => normalize(text).toLocaleLowerCase();
+
+/**
+ * Study list for the export: one row per distinct original, in page order.
+ * Repeated words or sentences are listed once, and entries the provider left
+ * unchanged (names, text already in the target language) are dropped.
+ */
+export function toStudyPairs(originals = [], translations = []) {
+  const seen = new Set();
+  const pairs = [];
+  for (let i = 0; i < originals.length; i++) {
+    const original = normalize(originals[i]);
+    const translation = normalize(translations[i]);
+    if (!original || !translation) continue;
+    const key = foldKey(original);
+    if (key === foldKey(translation) || seen.has(key)) continue;
+    seen.add(key);
+    pairs.push({ original, translation });
+  }
+  return pairs;
 }
 
 /** Lightweight markdown → HTML for AI results. */
@@ -53,121 +79,171 @@ function markdownToHtml(raw) {
   return `<p>${html}</p>`;
 }
 
-// @page margin:0 removes the browser's default header/footer (URL + date).
-// Visible margins are handled by body padding instead.
+// `@page { margin: 0 }` removes the browser's own header and footer (URL and
+// date). Page margins come from the repeating table header/footer spacers
+// instead, so every page keeps them, not just the first and last. The
+// watermark and footer are `position: fixed`, which print on every page.
 const PDF_BASE_CSS = `
   @page { margin: 0; size: A4; }
   * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #fff; }
   body {
-    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
-    color: #1e293b; margin: 0; padding: 1.8cm 2cm; background: #fff;
-    line-height: 1.65; font-size: 13px;
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Noto Sans', Helvetica, Arial, sans-serif;
+    color: #1f2937; line-height: 1.6; font-size: 12.5px;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
-  .header { margin-bottom: 28px; padding-bottom: 16px; border-bottom: 3px solid #f59e3a; }
-  .header h1 { margin: 0 0 4px; font-size: 22px; font-weight: 700; color: #1e293b; }
-  .header .meta { color: #64748b; font-size: 11px; line-height: 1.6; }
-  .header .meta span { display: inline-block; margin-right: 16px; }
-  @media print { body { padding: 1.8cm 2cm; } .no-print { display: none !important; } }
+  .sheet { position: relative; z-index: 1; width: 100%; border-collapse: collapse; }
+  .sheet > thead > tr > td, .sheet > tfoot > tr > td, .sheet > tbody > tr > td { padding: 0; border: 0; }
+  .space-top { height: 15mm; }
+  .space-bottom { height: 18mm; }
+  .content { padding: 0 16mm; }
+
+  .watermark {
+    position: fixed; top: 50%; left: 50%; z-index: 0; pointer-events: none;
+    transform: translate(-50%, -50%) rotate(-32deg);
+    font-size: 58px; font-weight: 800; letter-spacing: 2px; white-space: nowrap;
+    color: rgba(245, 158, 58, 0.09);
+  }
+  .page-footer {
+    position: fixed; left: 16mm; right: 16mm; bottom: 8mm; z-index: 2;
+    display: flex; justify-content: space-between; gap: 12px;
+    font-size: 9.5px; color: #94a3b8;
+  }
+  .page-footer .origin { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .doc-head { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 2px solid #f59e3a; }
+  .doc-brand { margin: 0 0 4px; font-size: 10px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: #b45309; }
+  .doc-title { margin: 0 0 6px; font-size: 20px; line-height: 1.3; font-weight: 700; color: #0f172a; overflow-wrap: anywhere; }
+  .doc-meta { margin: 0; font-size: 10.5px; line-height: 1.6; color: #64748b; overflow-wrap: anywhere; }
+  .doc-meta span { margin-right: 14px; white-space: nowrap; }
+  .doc-meta a { color: #0d9488; text-decoration: none; }
+  @media screen {
+    body { background: #e5e7eb; }
+    .sheet { max-width: 210mm; margin: 0 auto; background: #fff; }
+  }
 `;
 
-function buildTranslationPdfHtml({ originalTexts, translatedTexts, mode, sourceLang, targetLang, url, title }) {
-  const sl = (sourceLang || 'auto').toUpperCase();
-  const tl = (targetLang || 'id').toUpperCase();
-  const isBilingual = mode !== 'translation-only';
-  const displayTitle = title || (isBilingual ? 'Bilingual Translation Export' : 'Translation Export');
-  const { originals, translations } = deduplicatePairs(originalTexts, translatedTexts);
+const TABLE_CSS = `
+  .tbl { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .tbl th, .tbl td { padding: 7px 10px; text-align: left; vertical-align: top; border: 1px solid #cbd5e1; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+  .tbl th { background: #f1f5f9; color: #334155; font-size: 11px; font-weight: 700; }
+  .tbl .num { width: 34px; padding-left: 4px; padding-right: 6px; text-align: right; color: #94a3b8; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .tbl tbody tr { break-inside: avoid; page-break-inside: avoid; }
+  .tbl tbody tr:nth-child(even) td { background: #fafafa; }
+  .tbl td.tgt { color: #0f172a; }
+  .empty { margin: 24px 0; color: #64748b; }
+`;
 
+const AI_CSS = `
+  .ai-body h2 { font-size: 17px; color: #0f172a; margin: 20px 0 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; break-after: avoid; }
+  .ai-body h3 { font-size: 15px; color: #1e293b; margin: 16px 0 6px; break-after: avoid; }
+  .ai-body h4 { font-size: 13.5px; color: #334155; margin: 14px 0 4px; break-after: avoid; }
+  .ai-body p { margin: 0 0 10px; }
+  .ai-body ul, .ai-body ol { margin: 6px 0 12px 20px; padding: 0; }
+  .ai-body li { margin: 3px 0; line-height: 1.65; }
+  .ai-body code { background: #f1f5f9; color: #334155; padding: 1px 5px; border-radius: 3px; font-size: 12px; font-family: 'Cascadia Code', Consolas, monospace; }
+  .ai-body strong { color: #0f172a; }
+`;
+
+function sourceMeta(url) {
+  if (!url) return '';
+  const label = esc(url.length > 90 ? `${url.slice(0, 87)}...` : url);
+  return /^https?:\/\//i.test(url) ? `<span>Source: <a href="${esc(url)}">${label}</a></span>` : `<span>Source: ${label}</span>`;
+}
+
+function pairsTable(pairs, { bilingual, sourceLabel, targetLabel }) {
+  if (!pairs.length) return '<p class="empty">No translated text to export yet.</p>';
+  const head = bilingual
+    ? `<th class="num">#</th><th>${esc(sourceLabel)}</th><th>${esc(targetLabel)}</th>`
+    : `<th class="num">#</th><th>${esc(targetLabel)}</th>`;
+  const rows = pairs.map((pair, index) => (bilingual
+    ? `<tr><td class="num">${index + 1}</td><td>${esc(pair.original)}</td><td class="tgt">${esc(pair.translation)}</td></tr>`
+    : `<tr><td class="num">${index + 1}</td><td class="tgt">${esc(pair.translation)}</td></tr>`)).join('');
+  return `<table class="tbl"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+/** @returns {{ title: string, css: string, body: string }} parts of the print document */
+export function buildTranslationPrintDoc({ originalTexts, translatedTexts, mode, sourceLang, targetLang, url, title }) {
+  const bilingual = mode !== 'translation-only';
+  const pairs = toStudyPairs(originalTexts, translatedTexts);
+  const sourceLabel = languageLabel(sourceLang, 'auto');
+  const targetLabel = languageLabel(targetLang, 'id');
   const meta = [
-    `<span>Date: ${timestamp()}</span>`,
-    `<span>Language: ${sl} &rarr; ${tl}</span>`,
-    `<span>Segments: ${originals.length}</span>`,
-  ];
-  if (url) meta.push(`<span>Source: ${esc(url.length > 65 ? url.slice(0, 62) + '...' : url)}</span>`);
+    `<span>${esc(sourceLabel)} &rarr; ${esc(targetLabel)}</span>`,
+    `<span>${pairs.length} entries</span>`,
+    `<span>${esc(timestamp())}</span>`,
+    sourceMeta(url),
+  ].join('');
 
-  let body = '';
-  if (isBilingual) {
-    body += `<table class="tbl"><thead><tr><th class="th-src">${sl} (Original)</th><th class="th-tgt">${tl} (Translation)</th></tr></thead><tbody>`;
-    for (let i = 0; i < originals.length; i++) {
-      const cls = i % 2 ? ' class="stripe"' : '';
-      body += `<tr${cls}><td>${esc(originals[i])}</td><td>${esc(translations[i])}</td></tr>`;
-    }
-    body += '</tbody></table>';
-  } else {
-    body += '<div class="single-col">';
-    for (const t of translations) body += `<p>${esc(t)}</p>`;
-    body += '</div>';
-  }
-
-  const extraCss = `
-    .tbl { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    .tbl th, .tbl td { padding: 10px 14px; text-align: left; vertical-align: top; border: 1px solid #cbd5e1; font-size: 12.5px; line-height: 1.7; }
-    .th-src { background: #f1f5f9; color: #334155; width: 50%; font-weight: 600; }
-    .th-tgt { background: #f8fafc; color: #0f172a; width: 50%; font-weight: 600; }
-    .tbl .stripe td { background: #fafafa; }
-    .single-col p { margin: 0 0 12px; padding: 10px 14px; background: #f8fafc; border-left: 3px solid #f59e3a; border-radius: 4px; font-size: 13px; line-height: 1.7; }
-  `;
-  return wrapPdfPage(displayTitle, meta.join(''), body, extraCss);
+  return printDoc({
+    title: title || (bilingual ? 'Bilingual translation' : 'Translation'),
+    metaHtml: meta,
+    bodyHtml: pairsTable(pairs, { bilingual, sourceLabel: `${sourceLabel} (original)`, targetLabel: `${targetLabel} (translation)` }),
+    extraCss: TABLE_CSS,
+    origin: hostOf(url),
+  });
 }
 
-function buildAiPdfHtml({ content, title: aiTitle, url }) {
-  const displayTitle = aiTitle || 'AI Analysis Result';
-  const meta = [`<span>Date: ${timestamp()}</span>`, `<span>Type: ${esc(displayTitle)}</span>`];
-  if (url) meta.push(`<span>Source: ${esc(url.length > 65 ? url.slice(0, 62) + '...' : url)}</span>`);
-
-  const extraCss = `
-    .ai-body { margin-top: 8px; }
-    .ai-body h2 { font-size: 17px; color: #0f172a; margin: 20px 0 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
-    .ai-body h3 { font-size: 15px; color: #1e293b; margin: 16px 0 6px; }
-    .ai-body h4 { font-size: 13.5px; color: #334155; margin: 14px 0 4px; }
-    .ai-body p { margin: 0 0 10px; }
-    .ai-body ul, .ai-body ol { margin: 6px 0 12px 20px; padding: 0; }
-    .ai-body li { margin: 3px 0; line-height: 1.65; }
-    .ai-body code { background: #f1f5f9; color: #334155; padding: 1px 5px; border-radius: 3px; font-size: 12px; font-family: 'Cascadia Code', Consolas, monospace; }
-    .ai-body strong { color: #0f172a; }
-  `;
-  return wrapPdfPage(displayTitle, meta.join(''), `<div class="ai-body">${markdownToHtml(content)}</div>`, extraCss);
+function buildAiPrintDoc({ content, title: aiTitle, url }) {
+  return printDoc({
+    title: aiTitle || 'AI Analysis Result',
+    metaHtml: `<span>${esc(timestamp())}</span>${sourceMeta(url)}`,
+    bodyHtml: `<div class="ai-body">${markdownToHtml(content)}</div>`,
+    extraCss: AI_CSS,
+    origin: hostOf(url),
+  });
 }
 
-
-function wrapPdfPage(title, metaHtml, bodyHtml, extraCss = '') {
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${esc(title)}</title>
-<style>${PDF_BASE_CSS}${extraCss}</style></head>
-<body>
-  <div class="header"><h1>${esc(title)}</h1><div class="meta">${metaHtml}</div></div>
-  ${bodyHtml}
-  <script>
-    window.addEventListener('load', () => setTimeout(() => window.print(), 600));
-    window.addEventListener('afterprint', () => setTimeout(() => window.close(), 800));
-  </script>
-</body></html>`;
+function printDoc({ title, metaHtml, bodyHtml, extraCss = '', origin = '' }) {
+  return {
+    title,
+    css: `${PDF_BASE_CSS}${extraCss}`,
+    body: `
+  <div class="watermark" aria-hidden="true">${BRAND}</div>
+  <div class="page-footer"><span>Translated with ${BRAND}</span><span class="origin">${esc(origin)}</span></div>
+  <table class="sheet">
+    <thead><tr><td><div class="space-top"></div></td></tr></thead>
+    <tfoot><tr><td><div class="space-bottom"></div></td></tr></tfoot>
+    <tbody><tr><td><div class="content">
+      <div class="doc-head">
+        <p class="doc-brand">${BRAND}</p>
+        <h1 class="doc-title">${esc(title)}</h1>
+        <p class="doc-meta">${metaHtml}</p>
+      </div>
+      ${bodyHtml}
+    </div></td></tr></tbody>
+  </table>`,
+  };
 }
 
-function buildTranslationTxt({ originalTexts, translatedTexts, mode, sourceLang, targetLang, url, title }) {
+/** The print document as one standalone HTML file (previews and tests). */
+export function toHtmlDocument({ title, css, body }) {
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${esc(title)}</title><style>${css}</style></head><body>${body}</body></html>`;
+}
+
+export function buildTranslationTxt({ originalTexts, translatedTexts, mode, sourceLang, targetLang, url, title }) {
   const sl = (sourceLang || 'auto').toUpperCase();
   const tl = (targetLang || 'id').toUpperCase();
   const isBilingual = mode !== 'translation-only';
   const displayTitle = title || (isBilingual ? 'Bilingual Translation Export' : 'Translation Export');
-  const { originals, translations } = deduplicatePairs(originalTexts, translatedTexts);
+  const pairs = toStudyPairs(originalTexts, translatedTexts);
   const div = '─'.repeat(70);
 
   const lines = [div, `  ${displayTitle}`, div];
   lines.push(`  Date      : ${timestamp()}`);
   lines.push(`  Languages : ${sl} -> ${tl}`);
-  lines.push(`  Segments  : ${originals.length}`);
+  lines.push(`  Entries   : ${pairs.length}`);
   if (url) lines.push(`  Source URL: ${url}`);
   lines.push(div, '');
 
-  if (isBilingual) {
-    for (let i = 0; i < originals.length; i++) {
-      lines.push(`${i + 1}.`, `  [${sl}]  ${originals[i]}`, `  [${tl}]  ${translations[i]}`, '');
+  pairs.forEach((pair, index) => {
+    if (isBilingual) {
+      lines.push(`${index + 1}.`, `  [${sl}]  ${pair.original}`, `  [${tl}]  ${pair.translation}`, '');
+    } else {
+      lines.push(`${index + 1}. ${pair.translation}`, '');
     }
-  } else {
-    for (let i = 0; i < translations.length; i++) {
-      lines.push(`${i + 1}. ${translations[i]}`, '');
-    }
-  }
-  lines.push(div);
+  });
+  lines.push(div, `  Translated with ${BRAND}`, div);
   return lines.join('\n');
 }
 
@@ -176,15 +252,19 @@ function buildAiTxt({ content, title: aiTitle, url }) {
   const lines = [div, `  ${aiTitle || 'AI Analysis Result'}`, div];
   lines.push(`  Date   : ${timestamp()}`);
   if (url) lines.push(`  Source : ${url}`);
-  lines.push(div, '', content, '', div);
+  lines.push(div, '', content, '', div, `  Generated with ${BRAND}`, div);
   return lines.join('\n');
 }
 
-async function openPrintPage(html) {
-  await chrome.tabs.create({
-    url: 'data:text/html;charset=utf-8,' + encodeURIComponent(html),
-    active: true,
-  });
+/**
+ * Opens the extension's print page for a document. The document is handed
+ * over through session storage instead of a `data:` URL, whose length limit
+ * long pages would exceed.
+ */
+async function openPrintPage(doc) {
+  const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  await chrome.storage.session.set({ [`${PRINT_JOB_PREFIX}${id}`]: doc });
+  await chrome.tabs.create({ url: chrome.runtime.getURL(`${PRINT_PAGE}?job=${id}`), active: true });
 }
 
 async function downloadTextFile(content, filename) {
@@ -201,14 +281,14 @@ export const ExportUtils = (() => {
     const { fileType = 'txt' } = opts;
     if (!ALLOWED_EXPORT_TYPES.has(fileType)) throw new Error(`Unsupported: ${fileType}`);
     const filename = `translation-${(opts.sourceLang || 'auto').toLowerCase()}-to-${(opts.targetLang || 'id').toLowerCase()}`;
-    if (fileType === 'pdf') await openPrintPage(buildTranslationPdfHtml(opts));
+    if (fileType === 'pdf') await openPrintPage(buildTranslationPrintDoc(opts));
     else await downloadTextFile(buildTranslationTxt(opts), filename);
     return true;
   }
 
   async function doExport({ fileType, content, filename = 'weblang-export', title, url }) {
     if (!ALLOWED_EXPORT_TYPES.has(fileType)) throw new Error(`Unsupported: ${fileType}`);
-    if (fileType === 'pdf') await openPrintPage(buildAiPdfHtml({ content, title, url }));
+    if (fileType === 'pdf') await openPrintPage(buildAiPrintDoc({ content, title, url }));
     else await downloadTextFile(buildAiTxt({ content, title, url }), filename);
     return true;
   }
